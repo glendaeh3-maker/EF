@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+/* Aqui colocamos el titulo y las fuentes que se usaran en el juego */
+<title>Before Daylight</title> 
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  html, body { margin:0; height:100%; overflow:hidden; background:#000; font-family:'VT323', monospace; touch-action:none; }
+  body > canvas { display:block; touch-action:none; width:100%; height:100%; image-rendering:pixelated; }
+
+    /* Agregamos la introduccion (Dolor)*/
+  #fade { position:fixed; inset:0; background:#000; opacity:0; pointer-events:none; z-index:5; }
+  #subtitulo { position:fixed; left:50%; bottom:9%; transform:translateX(-50%); width:min(760px, 90%);
+               text-align:center; font-size:28px; line-height:1.25; color:#f2ece0; padding:8px 14px;
+               background:rgba(0,0,0,.55); text-shadow:0 0 6px #000; pointer-events:none; opacity:0;
+               transition:opacity .4s; z-index:6; }
+  #subtitulo b { color:#e04040; }
+  #btnSaltar { position:fixed; right:18px; bottom:18px; z-index:7; width:auto; padding:6px 18px; font-size:22px; }
+  #btnSaltar.oculto { display:none; }
+
+  /* Mi notita al jugador :D*/
+  #nota { position:fixed; inset:0; z-index:8; display:flex; flex-direction:column; align-items:center;
+          justify-content:center; gap:16px; padding:16px; box-sizing:border-box;
+          background:rgba(0,0,0,.6); transition:opacity .8s; }
+  #nota.oculto { opacity:0; pointer-events:none; }
+  #papel { background:#d8cba8; color:#2b2118; width:min(520px, 94%); max-height:74vh; overflow:auto;
+           padding:18px 24px; transform:rotate(-1.2deg); font-size:23px; line-height:1.25;
+           box-shadow:0 0 40px rgba(0,0,0,.8), inset 0 0 40px rgba(90,60,20,.35); }
+  #papel h3 { margin:0 0 8px; font-weight:400; font-size:30px; letter-spacing:.12em; text-align:center; }
+  #papel p { margin:8px 0; }
+  #papel .firma { text-align:right; margin-top:14px; }
+
+  /* Viñeta + líneas de escaneo (estilo CRT). en terminos sencillos aqui se imita la apariencia de un televisor antiguo lol xd*/
+  #crt { position:fixed; inset:0; pointer-events:none;
+         background:
+           radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,.65) 100%),
+           repeating-linear-gradient(to bottom, rgba(0,0,0,.16) 0, rgba(0,0,0,.16) 2px, rgba(0,0,0,0) 2px, rgba(0,0,0,0) 4px); }
+
+  /*Nuestro hermoso y perfecto menu*/
+  #menu { position:fixed; top:0; right:0; bottom:0; width:54%; display:flex; flex-direction:column;
+          align-items:center; justify-content:center; gap:12px; text-align:center; color:#d8d2c4;
+          background:linear-gradient(to right, rgba(0,0,0,0) 0%, rgba(0,0,0,.82) 38%, rgba(0,0,0,.92) 100%);
+          transition:opacity .8s; }
+  #menu.oculto { opacity:0; pointer-events:none; }
+
+  #titulo { height:auto; image-rendering:pixelated; animation:parpadeo 7s infinite;
+            filter:drop-shadow(0 0 12px rgba(150,15,15,.5)); margin-bottom:4px; }
+  #menu .sub { font-size:20px; letter-spacing:.3em; opacity:.7; margin:4px 0 22px; }
+
+  .btn { font:inherit; font-size:26px; letter-spacing:.18em; padding:8px 0; width:min(300px, 60%);
+         background:rgba(0,0,0,.6); color:#d8d2c4; border:2px solid rgba(216,210,196,.35);
+         cursor:pointer; transition:all .15s; }
+  .btn:hover:not(:disabled) { color:#e04040; border-color:#e04040; box-shadow:0 0 14px rgba(200,30,30,.4); }
+  .btn:hover:not(:disabled)::before { content:'> '; }
+  .btn:hover:not(:disabled)::after  { content:' <'; }
+  .btn:disabled { opacity:.35; cursor:not-allowed; }
+  .nota { font-size:16px; letter-spacing:.1em; opacity:.45; margin-top:-4px; }
+
+  @keyframes parpadeo {
+    0%, 18%, 22%, 62%, 100% { opacity:1; }
+    20% { opacity:.3; }
+    23% { opacity:.7; }
+    60% { opacity:.45; }
+    61% { opacity:.9; }
+  }
+
+  /* Aqui me puse a hacerlo para celulares pero... Nel, lo hare despues de la exposicion*/
+  @media (max-aspect-ratio: 1/1) {
+    #menu { width:100%; background:radial-gradient(ellipse at center, rgba(0,0,0,.45) 0%, rgba(0,0,0,.92) 100%); }
+  }
+
+  /* Guia de juego para los que recien entran al juego*/
+  #comoJugar { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center;
+               justify-content:center; gap:16px; padding:24px; text-align:center;
+               background:rgba(0,0,0,.92); color:#d8d2c4; }
+  #comoJugar.oculto { display:none; }
+  #comoJugar h2 { margin:0; font-weight:400; font-size:36px; letter-spacing:.3em; color:#d33; }
+  #comoJugar p { margin:0; max-width:480px; line-height:1.4; font-size:22px; }
+
+  /* Advertencia inicial de un juego de terror, la coloco por seguridad de los usuarios*/
+  #advertencia { position:fixed; inset:0; z-index:10; display:flex; flex-direction:column; align-items:center;
+                 justify-content:center; gap:18px; padding:24px; text-align:center; background:#000;
+                 color:#d8d2c4; transition:opacity .8s; }
+  #advertencia.oculto { opacity:0; pointer-events:none; }
+  #advertencia h2 { margin:0; font-weight:400; font-size:40px; letter-spacing:.3em; color:#d33; }
+  #advertencia p { margin:0; max-width:520px; line-height:1.4; font-size:22px; }
+  #advertencia .pequeno { font-size:17px; opacity:.55; }
+</style>
+</head>
+<body>
+
+<div id="crt"></div>
+
+/* Aqui podemos ver el menu principal con su titulo, botones y nota de desbloqueo de la dificultad :D*/
+<div id="menu">
+  <canvas id="titulo" aria-label="Before Daylight"></canvas>
+  <div class="sub">Puedes sobrevivir?</div>
+  <button class="btn" id="btnJugar">JUGAR</button>
+  <button class="btn" id="btnComo">CÓMO JUGAR</button>
+  <button class="btn" id="btnModos" disabled>MODOS 🔒</button>
+  <div class="nota">Los modos se desbloquean al completar la noche</div>
+</div>
+
+/* Aqui podemos ver la guia de juego, que nos explica como jugar y sobrevivir en el juego*/
+<div id="comoJugar" class="oculto">
+  <h2>CÓMO JUGAR</h2>
+  <p><b>Mirar:</b> mueve el mouse (PC) o arrastra el dedo (celular).</p>
+  <p><b>Interactuar:</b> haz clic o toca los botones. El rojo sube y baja la puerta; el amarillo apaga y prende la luz.</p>
+  <p><b>Objetivo:</b> las almas de la casa te pedirán cosas sin avisar. Atiéndelas a tiempo y sobrevive de las 12:00 AM a las 8:00 AM.</p>
+  <button class="btn" id="btnCerrarComo">VOLVER</button>
+</div>
+
+/* Aqui podemos ver la advertencia inicial del juego, que nos advierte sobre el contenido del juego y nos recomienda no jugar si somos sensibles a este tipo de contenido*/
+<div id="advertencia">
+  <h2>⚠ ADVERTENCIA</h2>
+  <p>Este juego contiene <b>sustos repentinos (jumpscares)</b>, sonidos fuertes, <b>luces intermitentes</b> y un ambiente oscuro de terror.</p>
+  <p>Si eres sensible a este tipo de contenido, tienes epilepsia fotosensible o te sientes mal durante la partida, te recomendamos no jugar o detenerte en cualquier momento.</p>
+  <p class="pequeno">Recomendado para mayores de 13 años. Se aconseja jugar con buena iluminación en la habitación.</p>
+  <button class="btn" id="btnAcepto">ENTIENDO, CONTINUAR</button>
+</div>
+
+<div id="fade"></div>
+<div id="subtitulo"></div>
+<button class="btn oculto" id="btnSaltar">SALTAR ›</button>
+
+<div id="nota" class="oculto">
+  <div id="papel">
+    <h3>NOTA DEL JEFE</h3>
+    <p>Para quien cuide la casa:</p>
+    <p>Gracias por quedarte. Son solo unas horas, de <b>12:00 AM a 8:00 AM</b>, y la paga es buena.</p>
+    <p>Esta casa no está sola. Hay almas que se inquietan de noche y te pedirán cosas sin avisar: una puerta cerrada, una luz apagada... Eres su sirviente hasta el amanecer, así que obedece rápido.</p>
+    <p>1. Cuando un alma pida algo, cúmplelo antes de que se le acabe la paciencia. Si tardas, se acerca por el pasillo.</p>
+    <p>2. El botón <b>rojo</b> sube y baja la puerta. El <b>amarillo</b> apaga y prende la luz.</p>
+    <p>3. La puerta cerrada y la luz prendida gastan energía. Si se acaba, te quedas solo en la oscuridad.</p>
+    <p>4. Si un alma llega hasta tu puerta enojada... no quieras saberlo.</p>
+    <p>Sobrevive hasta las 8:00 AM y la casa quedará en paz. No me llames: no voy a contestar.</p>
+    <p class="firma">— El jefe</p>
+  </div>
+  <button class="btn" id="btnEntendido">ENTENDIDO</button>
+</div>
+
+/* Aqui se importa la libreria de three.js para poder usarla en el juego y se importa el archivo main.js que contiene el codigo principal del juego*/
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+<script type="module" src="main.js"></script>
+</body>
+</html>
