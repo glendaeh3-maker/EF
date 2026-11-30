@@ -3,13 +3,34 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-/* Aqui colocamos el titulo y las fuentes que se usaran en el juego */
+<!-- Aquí colocamos el título y las fuentes que se usarán en el juego -->
 <title>Before Daylight</title> 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
 <style>
+
+      /* Este sera el hud del juego*/
+  #hudJuego.oculto, #escondido.oculto, #pausa.oculto, #fin.oculto { display:none; }
+  #hudGen { position:fixed; top:14px; right:18px; font-size:26px; color:#9fe0a8; text-shadow:0 0 6px #000;
+            pointer-events:none; z-index:3; }
+  #hudGen.bajo { color:#ff6a4a; }
+  #mira { position:fixed; left:50%; top:50%; width:5px; height:5px; margin:-2px 0 0 -2px;
+          background:rgba(255,255,255,.65); border-radius:50%; pointer-events:none; z-index:3; }
+  #prompt { position:fixed; left:50%; top:58%; transform:translateX(-50%); font-size:26px; color:#f2ece0;
+            text-shadow:0 0 6px #000; pointer-events:none; z-index:3; }
+  #aviso { position:fixed; left:50%; top:12%; transform:translateX(-50%); max-width:80%; text-align:center;
+           font-size:26px; color:#f2ece0; background:rgba(0,0,0,.6); padding:6px 16px; opacity:0;
+           transition:opacity .4s; pointer-events:none; z-index:3; }
+  #escondido { position:fixed; inset:0; z-index:4; pointer-events:none;
+               background:repeating-linear-gradient(90deg, rgba(0,0,0,.97) 0 70px, rgba(0,0,0,.3) 70px 82px); }
+  #pausa, #fin { position:fixed; inset:0; z-index:9; display:flex; flex-direction:column; align-items:center;
+                 justify-content:center; gap:16px; text-align:center; background:rgba(0,0,0,.85); color:#d8d2c4; }
+  #pausa { cursor:pointer; font-size:34px; letter-spacing:.2em; }
+  #fin h2 { margin:0; font-weight:400; font-size:54px; letter-spacing:.3em; color:#e04040; }
+  #fin p { margin:0; font-size:24px; max-width:480px; }
+
   html, body { margin:0; height:100%; overflow:hidden; background:#000; font-family:'VT323', monospace; touch-action:none; }
   body > canvas { display:block; touch-action:none; width:100%; height:100%; image-rendering:pixelated; }
 
@@ -96,7 +117,7 @@
 
 <div id="crt"></div>
 
-/* Aqui podemos ver el menu principal con su titulo, botones y nota de desbloqueo de la dificultad :D*/
+<!-- Aqui podemos ver el menu principal con su titulo, botones y nota de desbloqueo de la dificultad :D -->
 <div id="menu">
   <canvas id="titulo" aria-label="Before Daylight"></canvas>
   <div class="sub">Puedes sobrevivir?</div>
@@ -106,16 +127,17 @@
   <div class="nota">Los modos se desbloquean al completar la noche</div>
 </div>
 
-/* Aqui podemos ver la guia de juego, que nos explica como jugar y sobrevivir en el juego*/
+<!-- Aqui podemos ver la guia de juego, que nos explica como jugar y sobrevivir en el juego -->
 <div id="comoJugar" class="oculto">
   <h2>CÓMO JUGAR</h2>
-  <p><b>Mirar:</b> mueve el mouse (PC) o arrastra el dedo (celular).</p>
-  <p><b>Interactuar:</b> haz clic o toca los botones. El rojo sube y baja la puerta; el amarillo apaga y prende la luz.</p>
-  <p><b>Objetivo:</b> las almas de la casa te pedirán cosas sin avisar. Atiéndelas a tiempo y sobrevive de las 12:00 AM a las 8:00 AM.</p>
+  <p><b>Moverte:</b> W A S D (Shift para correr). <b>Mirar:</b> mouse.</p>
+  <p><b>Interactuar:</b> mira un objeto y presiona E. <b>Linterna:</b> F.</p>
+  <p>El <b>generador</b> da luz a la casa: recárgalo antes de que se acabe. El <b>reloj</b> de pared marca la hora. Si hace falta, escóndete en un armario.</p>
+  <p><b>Objetivo:</b> sobrevive de las 12:00 AM a las 8:00 AM. (Por ahora solo PC.)</p>
   <button class="btn" id="btnCerrarComo">VOLVER</button>
 </div>
 
-/* Aqui podemos ver la advertencia inicial del juego, que nos advierte sobre el contenido del juego y nos recomienda no jugar si somos sensibles a este tipo de contenido*/
+<!-- Aqui podemos ver la advertencia inicial del juego, que nos advierte sobre el contenido del juego y nos recomienda no jugar si somos sensibles a este tipo de contenido -->
 <div id="advertencia">
   <h2>⚠ ADVERTENCIA</h2>
   <p>Este juego contiene <b>sustos repentinos (jumpscares)</b>, sonidos fuertes, <b>luces intermitentes</b> y un ambiente oscuro de terror.</p>
@@ -128,23 +150,51 @@
 <div id="subtitulo"></div>
 <button class="btn oculto" id="btnSaltar">SALTAR ›</button>
 
+<!-- Nueva nota final, en la cual tendremos todas las mecanicas -->
+
 <div id="nota" class="oculto">
   <div id="papel">
     <h3>NOTA DEL JEFE</h3>
     <p>Para quien cuide la casa:</p>
-    <p>Gracias por quedarte. Son solo unas horas, de <b>12:00 AM a 8:00 AM</b>, y la paga es buena.</p>
-    <p>Esta casa no está sola. Hay almas que se inquietan de noche y te pedirán cosas sin avisar: una puerta cerrada, una luz apagada... Eres su sirviente hasta el amanecer, así que obedece rápido.</p>
-    <p>1. Cuando un alma pida algo, cúmplelo antes de que se le acabe la paciencia. Si tardas, se acerca por el pasillo.</p>
-    <p>2. El botón <b>rojo</b> sube y baja la puerta. El <b>amarillo</b> apaga y prende la luz.</p>
-    <p>3. La puerta cerrada y la luz prendida gastan energía. Si se acaba, te quedas solo en la oscuridad.</p>
-    <p>4. Si un alma llega hasta tu puerta enojada... no quieras saberlo.</p>
-    <p>Sobrevive hasta las 8:00 AM y la casa quedará en paz. No me llames: no voy a contestar.</p>
+    <p>Gracias por aceptar el trabajo. Tu turno será de 12:00 AM a 8:00 AM. La paga es buena, así que espero que hagas un buen trabajo.</p>
+    <p>Esta casa tiene cinco habitantes bastante particulares. Son mis hermanos y, aunque pueden parecer inofensivos durante el día, por la noche tienen ciertas costumbres que deberás respetar.</p>
+    <p><b>J.P.</b><br>
+    Le gusta jugar a las escondidas. Si sale de su habitación, escóndete inmediatamente y no hagas ruido hasta que se marche.</p>
+    <p><b>Danielle</b><br>
+No permitas que te vea. Si escuchas el rechinido de una cama, retírate inmediatamente de la sala y no intentes comprobar si está allí: si te descubre, no habrá segunda oportunidad.</p>
+<p><b>Glenda</b><br>
+Mantén el generador con combustible. Si la energía se agota, saldrá a buscarte. No intentes esconderte: igual te encontrará.</p>
+<p><b>Jade</b><br>
+Generalmente duerme en su habitación. Si tienes que entrar, no te muevas mientras esté despierta: cualquier movimiento será interpretado como una amenaza, y créeme, no quieres que te considere una amenaza.</p>
+<p><b>Blanca</b><br>
+Si escuchas que el reloj de la casa comienza a sonar, apágalo cuanto antes: su paciencia disminuirá mientras siga sonando. Si se acaba su paciencia, te va a atacar.</p>
+    <p><b>RECOMENDACIONES GENERALES</b></p>
+    <p>1. Presta atención a los sonidos de la casa. No todos significan lo mismo.</p>
+    <p>2. El generador está en el cuarto de máquinas, junto al baño de abajo, si se queda sin combustible, la casa se apaga, Recárgalo a tiempo.</p>
+    <p>3. El reloj de la sala te dice cuánto falta para el amanecer.</p>
+    <p>4. Si alguno de mis hermanos llega hasta ti, lo lamento.</p>
+    <p>Sobrevive hasta las 8:00 AM y podrás marcharte. No tienes que preocuparte por mí, regresare a esas horas.</p>
     <p class="firma">— El jefe</p>
   </div>
   <button class="btn" id="btnEntendido">ENTENDIDO</button>
 </div>
 
-/* Aqui se importa la libreria de three.js para poder usarla en el juego y se importa el archivo main.js que contiene el codigo principal del juego*/
+<!-- Aqui podemos ver el HUD del juego, que nos muestra el generador, la mira y el prompt de interacción -->
+<div id="hudJuego" class="oculto">
+  <div id="hudGen">GENERADOR 100%</div>
+  <div id="mira"></div>
+  <div id="prompt"></div>
+</div>
+<div id="aviso"></div>
+<div id="escondido" class="oculto"></div>
+<div id="pausa" class="oculto"><div>PAUSA</div><div style="font-size:20px;letter-spacing:.1em">Haz clic para continuar</div></div>
+<div id="fin" class="oculto">
+  <h2 id="finTitulo">AMANECIÓ</h2>
+  <p id="finTexto"></p>
+  <button class="btn" id="btnVolver">VOLVER AL MENÚ</button>
+</div>
+
+<!-- Aqui se importa la libreria de three.js para poder usarla en el juego y se importa el archivo main.js que contiene el codigo principal del juego -->
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
 </script>

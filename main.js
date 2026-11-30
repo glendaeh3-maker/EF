@@ -4,6 +4,17 @@ import * as THREE from 'three';
 const OX = 100;    // la casa exterior (menú e introducción) queda lejos de la casa interior (juego)
 const PIXEL = 4;   // estilo pixelado: 3 = suave, 4 = equilibrado, 6 = muy grueso
 
+// Ajustes del juego (aquí se cambia la dificultad)
+const CONFIG = {
+  segundosPorHora: 60,      // 60 = noche de 8 minutos (usa 10 para probar el final rápido)
+  horaFinal: 8,
+  consumoGenerador: 0.5,    // % de combustible que pierde por segundo
+};
+
+// Medidas de la casa
+const ALTO_PISO = 3.2, ALTO_MURO = 3.0, GROSOR = 0.2, ANCHO_PUERTA = 1.2, ALTO_PUERTA = 2.4;
+const ESC = { x0: 7, x1: 9, z0: 0, z1: 6 };   // la escalera sube de z = 6 (abajo) a z = 0 (arriba)
+
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const suave = x => x * x * (3 - 2 * x);
 const frenar = x => 1 - Math.pow(1 - x, 3);
@@ -12,8 +23,8 @@ const acelerar = x => x * x * x;
 // Como de costumbre definimos los colores de fondo y la niebla para el menú y el juego
 const COLOR_MENU = new THREE.Color(0x15171a);
 const COLOR_JUEGO = new THREE.Color(0x000000);
-const fogMenu = new THREE.Fog(0x15171a, 2, 17);
-const fogJuego = new THREE.Fog(0x000000, 3, 18);
+const fogMenu = new THREE.Fog(0x15171a, 2, 28);
+const fogJuego = new THREE.Fog(0x000000, 5, 26);
 
 const scene = new THREE.Scene();
 scene.background = COLOR_MENU;
@@ -22,11 +33,13 @@ scene.fog = fogMenu;
 const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 50);
 camera.position.set(OX, 1.7, 7);
 camera.rotation.order = 'YXZ';
+scene.add(camera);   // necesario para que la linterna (hija de la cámara) alumbre
 
 const renderer = new THREE.WebGLRenderer({ antialias: false });
 renderer.setPixelRatio(1);
 renderer.setSize(Math.floor(innerWidth / PIXEL), Math.floor(innerHeight / PIXEL), false);
 document.body.appendChild(renderer.domElement);
+const canvas = renderer.domElement;
 
 addEventListener('resize', () => {
   renderer.setSize(Math.floor(innerWidth / PIXEL), Math.floor(innerHeight / PIXEL), false);
@@ -44,58 +57,298 @@ function ajustarVista() {
   camera.updateProjectionMatrix();
 }
 
-// Diseñamos la casa por dentro y por fuera, con sus materiales y luces
-const matSala = new THREE.MeshStandardMaterial({ color: 0x3a3a42 });
-const matPasillo = new THREE.MeshStandardMaterial({ color: 0x1a1a20 });
+// Registro de Luces en la casa
+const ambiente = new THREE.AmbientLight(0x303040, 0.9);
+scene.add(ambiente);
 
-function bloque(w, h, d, x, y, z, mat) {
+// Cada cuarto tiene su propia luz de techo (y = 2.6 abajo, 5.8 arriba) y todas dependen del generador
+const lucesCasa = [];
+function luzCasa(x, y, z, color = 0xffd9a0, intensidad = 8, rango = 9) {
+  const l = new THREE.PointLight(color, intensidad, rango);
+  l.position.set(x, y, z);
+  scene.add(l);
+  lucesCasa.push({ luz: l, base: intensidad });
+  return l;
+}
+// Planta baja
+[-6, 0, 6].forEach(x => luzCasa(x, 2.6, 3.5));            // sala principal
+luzCasa(-7, 2.6, -3.5);                                    // baño 1
+luzCasa(-3, 2.3, -3, 0xff9a50, 6, 9);                      // cuarto del generador (luz naranja)
+luzCasa(1.5, 2.6, -3.5);                                   // cuarto 1
+luzCasa(6.5, 2.6, -3.5);                                   // cuarto 2
+// Planta alta
+[-4.5, 4.5].forEach(x => luzCasa(x, 5.8, 2.5, 0xb8c8ff));  // pasillo y sala de estar
+luzCasa(-6.75, 5.8, -4.5);                                 // cuarto 3
+luzCasa(-2.25, 5.8, -4.5);                                 // cuarto 4
+luzCasa(2, 5.8, -4.5);                                     // baño 2
+luzCasa(6.5, 5.8, -4.5);                                   // trastero
+
+// Linterna del jugador (se enciende y apaga con F)
+const linterna = new THREE.SpotLight(0xfff2cc, 0, 16, 0.55, 0.5, 1.5);
+linterna.position.set(0.15, -0.1, 0);
+camera.add(linterna);
+camera.add(linterna.target);
+linterna.target.position.set(0, 0, -1);
+
+// Diseñamos la casa por dentro y por fuera, con sus materiales y luces
+// (la casa por dentro tiene 2 pisos)
+const interior = new THREE.Group();
+scene.add(interior);
+const colisiones = [[], []];   // cajas de colisión de cada piso: { x0, x1, z0, z1 }
+
+const matPared = new THREE.MeshStandardMaterial({ color: 0x4a4540, roughness: 1 });
+const matSuelo = new THREE.MeshStandardMaterial({ color: 0x2a2018, roughness: 1 });
+const matTecho = new THREE.MeshStandardMaterial({ color: 0x1f1f23, roughness: 1 });
+const matMueble = new THREE.MeshStandardMaterial({ color: 0x3b2a1e, roughness: 0.9 });
+const matTela = new THREE.MeshStandardMaterial({ color: 0x3a2a36, roughness: 1 });
+const matArmario = new THREE.MeshStandardMaterial({ color: 0x2e2118, roughness: 0.9 });
+const matPorcelana = new THREE.MeshStandardMaterial({ color: 0x8d9296, roughness: 0.6 });
+const matEscalon = new THREE.MeshStandardMaterial({ color: 0x34302b, roughness: 1 });
+
+function caja(w, h, d, cx, cy, cz, mat) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-  m.position.set(x, y, z);
-  scene.add(m);
+  m.position.set(cx, cy, cz);
+  interior.add(m);
   return m;
 }
 
-// Sala (6 x 3 x 6)
-bloque(6, 0.2, 6, 0, -0.1, 0, matSala);         // piso
-bloque(6, 0.2, 6, 0, 3.1, 0, matSala);          // techo
-bloque(6, 3, 0.2, 0, 1.5, 3.1, matSala);        // pared de atrás
-bloque(0.2, 3, 6, -3.1, 1.5, 0, matSala);       // pared izquierda
-bloque(0.2, 3, 6, 3.1, 1.5, 0, matSala);        // pared derecha
-bloque(2.1, 3, 0.2, -1.95, 1.5, -3.1, matSala); // frente, izquierda
-bloque(2.1, 3, 0.2, 1.95, 1.5, -3.1, matSala);  // frente, derecha
-bloque(1.8, 0.5, 0.2, 0, 2.75, -3.1, matSala);  // frente, arriba (deja el hueco de la puerta)
+function bloqueaPiso(piso, x0, x1, z0, z1) { colisiones[piso].push({ x0, x1, z0, z1 }); }
 
-// Pasillo (3.4 de ancho, 16 de largo)
-bloque(3.4, 0.2, 16, 0, -0.1, -11.2, matPasillo);
-bloque(3.4, 0.2, 16, 0, 3.1, -11.2, matPasillo);
-bloque(0.2, 3, 16, -1.7, 1.5, -11.2, matPasillo);
-bloque(0.2, 3, 16, 1.7, 1.5, -11.2, matPasillo);
-bloque(3.4, 3, 0.2, 0, 1.5, -19.3, matPasillo);
+// Muro recto de (x1,z1) a (x2,z2) con huecos de puerta (puertas) y de ventana (ventanas) en las posiciones indicadas
+const ANCHO_VENT = 1.2, ALTO_VENT = 1.4, Y_VENT = 1.8;   // las ventanas miden lo mismo que las de la casa por fuera
+const matVidrio = new THREE.MeshBasicMaterial({ color: 0x141c2c, side: THREE.DoubleSide });
+const matMarcoVent = new THREE.MeshStandardMaterial({ color: 0x1a1410, roughness: 1 });
 
-// Puerta (abierta = arriba, cerrada = baja a y = 1.25) - Posdata: esto cambiara
-const puerta = bloque(1.8, 2.5, 0.14, 0, 3.8, -3.1,
-  new THREE.MeshStandardMaterial({ color: 0x555a60, metalness: 0.6, roughness: 0.4 }));
-puerta.userData.accion = 'puerta';
+function muro(x1, z1, x2, z2, piso, puertas = [], ventanas = []) {
+  const y0 = piso * ALTO_PISO;
+  const horiz = z1 === z2;                                  // true: recorre el eje x
+  const a = horiz ? Math.min(x1, x2) : Math.min(z1, z2);
+  const b = horiz ? Math.max(x1, x2) : Math.max(z1, z2);
+  const fijo = horiz ? z1 : x1;
+  const huecos = [
+    ...puertas.map(c => ({ c, v: false })),
+    ...ventanas.map(c => ({ c, v: true })),
+  ].sort((p, q) => p.c - q.c).map(({ c, v }) => {
+    const m = (v ? ANCHO_VENT : ANCHO_PUERTA) / 2;
+    return { h0: c - m, h1: c + m, v };
+  });
 
-// Botón rojo (puerta) e interruptor amarillo (luz, se activa en el paso 2) - Posdata esto cambiara
-const boton = bloque(0.3, 0.3, 0.1, 2.0, 1.5, -2.9,
-  new THREE.MeshStandardMaterial({ color: 0xff2222, emissive: 0x550000 }));
-boton.userData.accion = 'puerta';
+  const tramos = [];
+  let cursor = a;
+  huecos.forEach(({ h0, h1 }) => { if (h0 > cursor) tramos.push([cursor, h0]); cursor = h1; });
+  if (cursor < b) tramos.push([cursor, b]);
 
-const interruptor = bloque(0.3, 0.3, 0.1, -2.0, 1.5, -2.9,
-  new THREE.MeshStandardMaterial({ color: 0xffcc00, emissive: 0x554400 }));
-interruptor.userData.accion = 'luz';
+  tramos.forEach(([s, e]) => {
+    const largo = e - s, c = (s + e) / 2;
+    if (horiz) {
+      caja(largo, ALTO_MURO, GROSOR, c, y0 + ALTO_MURO / 2, fijo, matPared);
+      bloqueaPiso(piso, s, e, fijo - GROSOR / 2, fijo + GROSOR / 2);
+    } else {
+      caja(GROSOR, ALTO_MURO, largo, fijo, y0 + ALTO_MURO / 2, c, matPared);
+      bloqueaPiso(piso, fijo - GROSOR / 2, fijo + GROSOR / 2, s, e);
+    }
+  });
 
-const interactivos = [puerta, boton, interruptor];
+  huecos.forEach(({ h0, h1, v }) => {
+    const largo = h1 - h0, c = (h0 + h1) / 2;
+    if (!v) {
+      // Dintel sobre cada puerta
+      const alto = ALTO_MURO - ALTO_PUERTA;
+      if (horiz) caja(largo, alto, GROSOR, c, y0 + ALTO_PUERTA + alto / 2, fijo, matPared);
+      else caja(GROSOR, alto, largo, fijo, y0 + ALTO_PUERTA + alto / 2, c, matPared);
+      return;
+    }
+    // Ventana: pared bajo el alféizar, pared sobre el marco, vidrio y cruz (no se puede pasar por ella)
+    const yBajo = Y_VENT - ALTO_VENT / 2, yAlto = Y_VENT + ALTO_VENT / 2;
+    const hAlto = ALTO_MURO - yAlto;
+    if (horiz) {
+      caja(largo, yBajo, GROSOR, c, y0 + yBajo / 2, fijo, matPared);
+      caja(largo, hAlto, GROSOR, c, y0 + yAlto + hAlto / 2, fijo, matPared);
+      const vid = new THREE.Mesh(new THREE.PlaneGeometry(largo, ALTO_VENT), matVidrio);
+      vid.position.set(c, y0 + Y_VENT, fijo);
+      interior.add(vid);
+      caja(0.06, ALTO_VENT, 0.08, c, y0 + Y_VENT, fijo, matMarcoVent);
+      caja(largo, 0.06, 0.08, c, y0 + Y_VENT, fijo, matMarcoVent);
+      bloqueaPiso(piso, h0, h1, fijo - GROSOR / 2, fijo + GROSOR / 2);
+    } else {
+      caja(GROSOR, yBajo, largo, fijo, y0 + yBajo / 2, c, matPared);
+      caja(GROSOR, hAlto, largo, fijo, y0 + yAlto + hAlto / 2, c, matPared);
+      const vid = new THREE.Mesh(new THREE.PlaneGeometry(largo, ALTO_VENT), matVidrio);
+      vid.rotation.y = Math.PI / 2;
+      vid.position.set(fijo, y0 + Y_VENT, c);
+      interior.add(vid);
+      bloqueaPiso(piso, fijo - GROSOR / 2, fijo + GROSOR / 2, h0, h1);
+    }
+  });
+}
 
-// Registro de Luces en la casa
-scene.add(new THREE.AmbientLight(0x202030, 0.6));
-const luzSala = new THREE.PointLight(0xffe0a0, 12, 9);
-luzSala.position.set(0, 2.7, 0);
-scene.add(luzSala);
-const luzPasillo = new THREE.PointLight(0x4466ff, 6, 12);
-luzPasillo.position.set(0, 2.5, -8);
-scene.add(luzPasillo);
+// Mueble con colisión
+function mueble(w, h, d, x, z, piso, mat = matMueble) {
+  const m = caja(w, h, d, x, piso * ALTO_PISO + h / 2, z, mat);
+  bloqueaPiso(piso, x - w / 2, x + w / 2, z - d / 2, z + d / 2);
+  return m;
+}
+
+// Armario = escondite (pegado a la pared norte del cuarto, con la puerta mirando al sur)
+function armario(x, piso) {
+  const zc = -7 + 0.45;
+  const m = mueble(1.4, 2.2, 0.7, x, zc, piso, matArmario);
+  m.userData = {
+    tipo: 'armario',
+    interior: { x, z: zc },
+    salida: { x, z: zc + 1.15 },
+  };
+  return m;
+}
+
+// --- Pisos, techos y escalera ---
+caja(18, 0.2, 14, 0, -0.1, 0, matSuelo);     // piso de la planta baja
+caja(16, 0.2, 14, -1, 3.1, 0, matSuelo);     // suelo de arriba (A): x de -9 a 7
+caja(2, 0.2, 7, 8, 3.1, -3.5, matSuelo);     // suelo de arriba (B): x 7..9, z -7..0
+caja(2, 0.2, 1, 8, 3.1, 6.5, matSuelo);      // suelo de arriba (C): x 7..9, z 6..7
+caja(18, 0.2, 14, 0, 6.3, 0, matTecho);      // techo de la casa
+
+const N_ESC = 14;
+for (let i = 0; i < N_ESC; i++) {
+  const alto = ALTO_PISO * (i + 1) / N_ESC, paso = (ESC.z1 - ESC.z0) / N_ESC;
+  caja(2, alto, paso, 8, alto / 2, ESC.z1 - (i + 0.5) * paso, matEscalon);
+}
+
+// --- Muros exteriores (ambos pisos) ---
+[0, 1].forEach(p => {
+  muro(-9, -7, 9, -7, p);
+  muro(-9, 7, 9, 7, p, [], p === 0 ? [-6.5, 3.2, 6.5] : [-6.5, -3.2, 0, 3.2, 6.5]);   // fachada: mismas ventanas que se ven desde afuera
+  muro(-9, -7, -9, 7, p);
+  muro(9, -7, 9, 7, p);
+});
+
+// --- Planta baja ---
+muro(-9, 0, 9, 0, 0, [-7, -3, 1.5, 5.5]);    // divide la sala de los cuartos (puertas: baño, generador, cuarto 1, cuarto 2)
+muro(-5, -7, -5, 0, 0);                       // baño | generador
+muro(-1, -7, -1, 0, 0);                       // generador | cuarto 1
+muro(4, -7, 4, 0, 0);                         // cuarto 1 | cuarto 2
+muro(7, 0, 7, 5, 0);                          // pared de la escalera (deja libre el pie de la escalera)
+
+// --- Planta alta ---
+muro(-9, -2, 9, -2, 1, [-6.75, -2.25, 2, 5.5]);   // pasillo | cuartos (puertas: cuarto 3, cuarto 4, baño, trastero)
+muro(-4.5, -7, -4.5, -2, 1);
+muro(0, -7, 0, -2, 1);
+muro(4, -7, 4, -2, 1);
+muro(7, 0, 7, 6, 1);                          // pared de la escalera
+muro(7, 6, 9, 6, 1);                          // cierra el hueco de la escalera
+
+// --- Sala principal (PB) ---
+mueble(3.0, 0.9, 1.0, -6, 6.3, 0, matTela);   // sofá
+mueble(1.6, 0.5, 0.9, -5, 4.4, 0);            // mesa baja
+mueble(2.4, 2.2, 0.5, -3.4, 6.6, 0);          // estantería
+mueble(2.2, 0.8, 1.2, 2.5, 3.5, 0);           // mesa de comedor
+const puertaPrincipal = caja(1.4, 2.4, 0.12, 0, 1.2, 6.84, new THREE.MeshStandardMaterial({ color: 0x2b1a10 }));
+puertaPrincipal.userData = { tipo: 'info', texto: 'La puerta principal está cerrada con llave. Solo queda aguantar hasta las 8:00 AM.' };
+
+// --- Baño 1 (PB) ---
+mueble(0.5, 0.45, 0.7, -8.5, -6.4, 0, matPorcelana);   // inodoro
+mueble(0.6, 0.9, 0.4, -6.0, -6.55, 0, matPorcelana);   // lavabo
+mueble(0.8, 0.6, 1.8, -8.4, -3.5, 0, matPorcelana);    // bañera
+
+// --- Cuarto 1 y cuarto 2 (PB) ---
+mueble(2.0, 0.5, 1.0, 0.5, -5.5, 0, matTela);          // cama
+armario(3.1, 0);
+mueble(2.0, 0.5, 1.0, 7.5, -5.5, 0, matTela);          // cama
+armario(5.0, 0);
+
+// --- Cuarto 3 y cuarto 4 (arriba) ---
+mueble(2.0, 0.5, 1.0, -7.5, -5.5, 1, matTela);
+armario(-5.4, 1);
+mueble(2.0, 0.5, 1.0, -3.0, -5.5, 1, matTela);
+armario(-1.2, 1);
+
+// --- Baño 2 y trastero (arriba) ---
+mueble(0.5, 0.45, 0.7, 0.6, -6.4, 1, matPorcelana);
+mueble(0.6, 0.9, 0.4, 2.4, -6.55, 1, matPorcelana);
+mueble(0.8, 0.6, 1.8, 3.4, -3.8, 1, matPorcelana);
+mueble(1.0, 1.0, 1.0, 5.0, -6.0, 1);
+mueble(1.0, 1.0, 1.0, 6.3, -6.0, 1);
+mueble(1.2, 0.7, 1.0, 8.0, -5.8, 1);
+
+// --- Sala de estar (arriba) ---
+mueble(2.4, 0.8, 0.9, -6, 5.5, 1, matTela);
+mueble(1.4, 0.7, 0.9, -1, 4, 1);
+
+// --- Lámparas de techo (se ven encendidas o apagadas según el generador) ---
+const matLampara = new THREE.MeshBasicMaterial({ color: 0xfff0c8 });
+lucesCasa.forEach(({ luz }) => {
+  const arriba = luz.position.y > ALTO_PISO;
+  caja(0.5, 0.08, 0.5, luz.position.x, (arriba ? 2 * ALTO_PISO - 0.2 : ALTO_MURO) - 0.04, luz.position.z, matLampara);
+});
+
+// --- Cuarto del generador (PB) ---
+const matLamparaGen = new THREE.MeshBasicMaterial({ color: 0x33ff66 });
+const generador = new THREE.Group();
+generador.position.set(-3, 0, -5.2);
+generador.userData = { tipo: 'generador' };
+const matGen = new THREE.MeshStandardMaterial({ color: 0x8a3b12, roughness: 0.6, metalness: 0.5 });
+const matMetal = new THREE.MeshStandardMaterial({ color: 0x2a2c30, roughness: 0.5, metalness: 0.7 });
+function parteGen(geo, mat, x, y, z) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  generador.add(m);
+}
+parteGen(new THREE.BoxGeometry(1.6, 0.9, 0.9), matGen, 0, 0.65, 0);                   // cuerpo
+parteGen(new THREE.BoxGeometry(1.7, 0.2, 1.0), matMetal, 0, 0.1, 0);                  // base
+parteGen(new THREE.CylinderGeometry(0.07, 0.07, 0.8, 8), matMetal, 0.55, 1.5, -0.2);  // tubo de escape
+parteGen(new THREE.BoxGeometry(0.5, 0.3, 0.05), matMetal, -0.4, 0.8, 0.46);           // panel
+parteGen(new THREE.BoxGeometry(0.12, 0.12, 0.05), matLamparaGen, -0.4, 0.8, 0.5);     // luz indicadora
+interior.add(generador);
+bloqueaPiso(0, -3.8, -2.2, -5.65, -4.75);
+
+[[-4.4, -6.4], [-1.6, -6.4]].forEach(([x, z]) => {    // barriles
+  const b = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 1, 10), matMetal);
+  b.position.set(x, 0.5, z);
+  interior.add(b);
+  bloqueaPiso(0, x - 0.35, x + 0.35, z - 0.35, z + 0.35);
+});
+
+// --- Reloj de pared (analógico, avanza con la noche) ---
+const cvReloj = document.createElement('canvas');
+cvReloj.width = cvReloj.height = 128;
+const ctxR = cvReloj.getContext('2d');
+const texReloj = new THREE.CanvasTexture(cvReloj);
+texReloj.magFilter = THREE.NearestFilter;
+
+function dibujarReloj(minutosJuego) {
+  const h = Math.floor(minutosJuego / 60), m = minutosJuego % 60;
+  ctxR.clearRect(0, 0, 128, 128);
+  ctxR.fillStyle = '#d9d2bf';
+  ctxR.beginPath(); ctxR.arc(64, 64, 60, 0, Math.PI * 2); ctxR.fill();
+  ctxR.strokeStyle = '#2a1d14'; ctxR.lineWidth = 6; ctxR.stroke();
+  ctxR.lineWidth = 3;
+  for (let i = 0; i < 12; i++) {
+    const a = i / 12 * Math.PI * 2;
+    ctxR.beginPath();
+    ctxR.moveTo(64 + Math.sin(a) * 50, 64 - Math.cos(a) * 50);
+    ctxR.lineTo(64 + Math.sin(a) * 58, 64 - Math.cos(a) * 58);
+    ctxR.stroke();
+  }
+  const mano = (ang, largo, grosor, color) => {
+    ctxR.strokeStyle = color; ctxR.lineWidth = grosor;
+    ctxR.beginPath(); ctxR.moveTo(64, 64);
+    ctxR.lineTo(64 + Math.sin(ang) * largo, 64 - Math.cos(ang) * largo);
+    ctxR.stroke();
+  };
+  mano(((h % 12) + m / 60) / 12 * Math.PI * 2, 30, 6, '#1a1410');   // hora
+  mano(m / 60 * Math.PI * 2, 46, 3, '#8a1010');                      // minutos
+  texReloj.needsUpdate = true;
+}
+dibujarReloj(0);
+
+const matReloj = new THREE.MeshBasicMaterial({ map: texReloj, transparent: true, color: 0xcccccc });
+function colocarReloj(x, y, z) {
+  const r = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.8), matReloj);
+  r.position.set(x, y, z);
+  interior.add(r);
+}
+colocarReloj(-2, 2.2, 0.12);          // sala principal (pared que da a los cuartos)
+colocarReloj(3.5, 5.4, -1.88);        // sala de estar de arriba
 
 // Hacemos la casa por fuera por nuestro menu, con su camino, calle, árboles y luces
 const exterior = new THREE.Group();
@@ -116,29 +369,31 @@ camino.rotation.x = -Math.PI / 2;
 const calle = agregar(new THREE.PlaneGeometry(200, 5), new THREE.MeshStandardMaterial({ color: 0x0b0c0e }), 0, 0.02, 10.5);
 calle.rotation.x = -Math.PI / 2;
 
-// Cuerpo, techo a dos aguas, chimenea y porche
-agregar(new THREE.BoxGeometry(8, 4.5, 6), new THREE.MeshStandardMaterial({ color: 0x221f1f, roughness: 1 }), 0, 2.25, -6);
+// Cuerpo, techo a dos aguas, chimenea y porche (mismo tamaño que la casa por dentro: 18 x 6.4 x 14, dos pisos)
+agregar(new THREE.BoxGeometry(18, 6.4, 14), new THREE.MeshStandardMaterial({ color: 0x221f1f, roughness: 1 }), 0, 3.2, -10);
 
 const forma = new THREE.Shape();
-forma.moveTo(-4.6, 0); forma.lineTo(4.6, 0); forma.lineTo(0, 2.8); forma.closePath();
-const geoTecho = new THREE.ExtrudeGeometry(forma, { depth: 6.8, bevelEnabled: false });
-geoTecho.translate(0, 0, -3.4);
-agregar(geoTecho, new THREE.MeshStandardMaterial({ color: 0x120f10 }), 0, 4.5, -6);
+forma.moveTo(-9.6, 0); forma.lineTo(9.6, 0); forma.lineTo(0, 3.4); forma.closePath();
+const geoTecho = new THREE.ExtrudeGeometry(forma, { depth: 14.8, bevelEnabled: false });
+geoTecho.translate(0, 0, -7.4);
+agregar(geoTecho, new THREE.MeshStandardMaterial({ color: 0x120f10 }), 0, 6.4, -10);
 
-agregar(new THREE.BoxGeometry(0.8, 2, 0.8), new THREE.MeshStandardMaterial({ color: 0x151212 }), 2.6, 5.6, -7);
-agregar(new THREE.BoxGeometry(2.4, 0.3, 1.6), new THREE.MeshStandardMaterial({ color: 0x1a1816 }), 0, 0.15, -2.2);
-agregar(new THREE.BoxGeometry(1.2, 2.2, 0.12), new THREE.MeshStandardMaterial({ color: 0x2b1a10 }), 0, 1.1, -2.94);
+agregar(new THREE.BoxGeometry(1, 3, 1), new THREE.MeshStandardMaterial({ color: 0x151212 }), 5.5, 8.6, -12);
+agregar(new THREE.BoxGeometry(3.2, 0.3, 2), new THREE.MeshStandardMaterial({ color: 0x1a1816 }), 0, 0.15, -2);
+agregar(new THREE.BoxGeometry(1.4, 2.4, 0.12), new THREE.MeshStandardMaterial({ color: 0x2b1a10 }), 0, 1.2, -2.94);
 
-// Ventanas encendidas (parpadean) con su marco
+// Ventanas encendidas (parpadean) con su marco: 3 abajo (más la puerta) y 5 arriba, las mismas que hay por dentro
 const matMarco = new THREE.MeshStandardMaterial({ color: 0x0a0807 });
 const matsVentana = [];
-[-2.4, 2.4].forEach(x => {
+function ventana(x, y) {
   const mat = new THREE.MeshBasicMaterial({ color: 0xffb45a });
   matsVentana.push(mat);
-  agregar(new THREE.BoxGeometry(1.1, 1.3, 0.1), mat, x, 2.5, -2.95);
-  agregar(new THREE.BoxGeometry(1.1, 0.08, 0.12), matMarco, x, 2.5, -2.9);
-  agregar(new THREE.BoxGeometry(0.08, 1.3, 0.12), matMarco, x, 2.5, -2.9);
-});
+  agregar(new THREE.BoxGeometry(1.2, 1.4, 0.1), mat, x, y, -2.95);
+  agregar(new THREE.BoxGeometry(1.2, 0.08, 0.12), matMarco, x, y, -2.9);
+  agregar(new THREE.BoxGeometry(0.08, 1.4, 0.12), matMarco, x, y, -2.9);
+}
+[-6.5, 3.2, 6.5].forEach(x => ventana(x, 1.8));
+[-6.5, -3.2, 0, 3.2, 6.5].forEach(x => ventana(x, 5.0));
 
 // Árboles muertos
 function arbol(x, z, h) {
@@ -150,15 +405,17 @@ function arbol(x, z, h) {
     r.rotation.y = i * 2;
   }
 }
-arbol(-6, -2, 6); arbol(6.5, -1, 5.5); arbol(-11, -8, 7);
-arbol(10, -9, 6.5); arbol(-3.5, 2, 4.5); arbol(4, 3, 5);
+arbol(-12, -2, 6); arbol(12.5, -1, 5.5); arbol(-16, -9, 7);
+arbol(15, -10, 6.5); arbol(-7.5, 2, 4.5); arbol(7.5, 3, 5);
 
 // Luz cálida de las ventanas y luz fría de luna
-const luzFrente = new THREE.PointLight(0xff9a40, 10, 12);
-luzFrente.position.set(OX, 2.4, -1.2);
-exterior.add(luzFrente);
+[-5, 5].forEach(x => {
+  const luzFrente = new THREE.PointLight(0xff9a40, 10, 16);
+  luzFrente.position.set(OX + x, 3, -1.2);
+  exterior.add(luzFrente);
+});
 const luna = new THREE.DirectionalLight(0x5a6a99, 0.6);
-luna.position.set(OX + 5, 10, 8);
+luna.position.set(OX + 5, 14, 12);
 exterior.add(luna);
 
 // Ceniza cayendo (Matematica :"v)
@@ -235,47 +492,225 @@ exterior.add(dueno);
 function mirarA(obj, x, z) { obj.lookAt(x, obj.position.y, z); }
 
 // Aqui definimos el estado del juego, que nos permite saber si la puerta esta cerrada o abierta y en que fase del juego estamos
-// fase: 'menu' -> 'intro' -> 'nota' -> 'juego'
-const estado = { puertaCerrada: false, fase: 'menu' };
+// fase: 'menu' -> 'intro' -> 'nota' -> 'juego' -> 'fin'
+const estado = {
+  fase: 'menu', pausado: false,
+  tiempoNoche: 0, minutos: 0,
+  combustible: 100, pctMostrado: -1,
+  linterna: false, escondido: null, apagon: false,
+};
+const jugador = { x: -2, z: 4.5, y: 0, piso: 0, yaw: 0, pitch: 0, bob: 0, moviendo: false };
 ajustarVista();
 
 // Aqui definimos los controles (Point n click) - mi objetivo principal
-const LIM_YAW = 0.9, LIM_PITCH = 0.25;
+const teclas = {};
 const raycaster = new THREE.Raycaster();
-const objetivo = { yaw: 0, pitch: 0 };
-let arrastrando = false, ultimoX = 0, ultimoY = 0, movio = 0;
-const canvas = renderer.domElement;
+raycaster.far = 2.6;                       // distancia máxima para interactuar
+const CENTRO = new THREE.Vector2(0, 0);
 
-canvas.addEventListener('pointerdown', e => {
-  arrastrando = true;
-  ultimoX = e.clientX; ultimoY = e.clientY; movio = 0;
-  canvas.setPointerCapture(e.pointerId);
+addEventListener('keydown', e => {
+  teclas[e.code] = true;
+  if (estado.fase !== 'juego' || estado.pausado) return;
+  if (e.code === 'KeyE') interactuar();
+  if (e.code === 'KeyF') estado.linterna = !estado.linterna;
+});
+addEventListener('keyup', e => { teclas[e.code] = false; });
+addEventListener('blur', () => { for (const k in teclas) teclas[k] = false; });
+
+addEventListener('mousemove', e => {
+  if (estado.fase !== 'juego' || !document.pointerLockElement) return;
+  jugador.yaw -= e.movementX * 0.0022;
+  jugador.pitch = clamp(jugador.pitch - e.movementY * 0.0022, -1.4, 1.4);
+});
+addEventListener('mousedown', e => {
+  if (estado.fase === 'juego' && !estado.pausado && e.button === 0 && document.pointerLockElement) interactuar();
 });
 
-canvas.addEventListener('pointermove', e => {
-  if (e.pointerType === 'mouse') {
-    // PC: la cámara sigue la posición del mouse
-    objetivo.yaw = -((e.clientX / innerWidth) * 2 - 1) * LIM_YAW;
-    objetivo.pitch = -((e.clientY / innerHeight) * 2 - 1) * LIM_PITCH;
-  }
-});
-
-canvas.addEventListener('pointerup', e => {
-  arrastrando = false;
-  if (movio < 10) clic(e.clientX, e.clientY);   // fue un clic o un toque, no un arrastre
-});
-
-function clic(x, y) {
-  const m = new THREE.Vector2((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
-  raycaster.setFromCamera(m, camera);
-  const hit = raycaster.intersectObjects(interactivos)[0];
-  if (hit) alInteractuar(hit.object.userData.accion);
+function bloquearPuntero() {
+  const p = canvas.requestPointerLock();
+  if (p && p.catch) p.catch(() => {});
 }
 
-function alInteractuar(accion) {
+const elPausa = document.getElementById('pausa');
+document.addEventListener('pointerlockchange', () => {
   if (estado.fase !== 'juego') return;
-  if (accion === 'puerta') estado.puertaCerrada = !estado.puertaCerrada;
+  estado.pausado = !document.pointerLockElement;
+  elPausa.classList.toggle('oculto', !estado.pausado);
+});
+document.addEventListener('pointerlockerror', () => {
+  if (estado.fase !== 'juego') return;
+  estado.pausado = true;
+  elPausa.classList.remove('oculto');
+});
+elPausa.addEventListener('click', bloquearPuntero);
+
+// Colisión del jugador (círculo contra cajas del piso donde está)
+function libre(x, z) {
+  const R = 0.3;
+  for (const c of colisiones[jugador.piso]) {
+    const dx = x - clamp(x, c.x0, c.x1), dz = z - clamp(z, c.z0, c.z1);
+    if (dx * dx + dz * dz < R * R) return false;
+  }
+  return true;
 }
+
+function moverJugador(dt) {
+  jugador.moviendo = false;
+  if (estado.escondido) return;
+
+  let ax = 0, az = 0;
+  if (teclas.KeyW || teclas.ArrowUp) az -= 1;
+  if (teclas.KeyS || teclas.ArrowDown) az += 1;
+  if (teclas.KeyA || teclas.ArrowLeft) ax -= 1;
+  if (teclas.KeyD || teclas.ArrowRight) ax += 1;
+  if (!ax && !az) return;
+
+  const corre = teclas.ShiftLeft || teclas.ShiftRight;
+  const vel = (corre ? 4.2 : 2.6) * dt / Math.hypot(ax, az);
+  const s = Math.sin(jugador.yaw), c = Math.cos(jugador.yaw);
+  const dx = (ax * c + az * s) * vel;
+  const dz = (az * c - ax * s) * vel;
+
+  if (libre(jugador.x + dx, jugador.z)) jugador.x += dx;
+  if (libre(jugador.x, jugador.z + dz)) jugador.z += dz;
+  jugador.moviendo = true;
+  jugador.bob += dt * (corre ? 11 : 7);
+
+  // Altura: en la escalera sube o baja suave; fuera de ella se queda en su piso
+  if (jugador.x >= ESC.x0 && jugador.x <= ESC.x1 && jugador.z >= ESC.z0 && jugador.z <= ESC.z1) {
+    jugador.y = ALTO_PISO * (1 - (jugador.z - ESC.z0) / (ESC.z1 - ESC.z0));
+    jugador.piso = jugador.y > ALTO_PISO / 2 ? 1 : 0;
+  } else {
+    jugador.y = jugador.piso * ALTO_PISO;
+  }
+}
+
+function colocarCamara() {
+  const bob = jugador.moviendo ? Math.sin(jugador.bob) * 0.035 : 0;
+  camera.position.set(jugador.x, jugador.y + 1.6 + bob, jugador.z);
+  camera.rotation.set(jugador.pitch, jugador.yaw, 0);
+}
+
+// ===== INTERACCIÓN (generador, armarios, puerta) =====
+const elPrompt = document.getElementById('prompt');
+const elAviso = document.getElementById('aviso');
+const elEscondido = document.getElementById('escondido');
+const elGen = document.getElementById('hudGen');
+const elHudJuego = document.getElementById('hudJuego');
+let ultimoPrompt = '';
+let temporizadorAviso;
+
+function aviso(texto) {
+  elAviso.textContent = texto;
+  elAviso.style.opacity = 1;
+  clearTimeout(temporizadorAviso);
+  temporizadorAviso = setTimeout(() => { elAviso.style.opacity = 0; }, 3000);
+}
+
+// Objeto interactivo al que apunta la mira (lo primero que choca el rayo)
+function objetoMirado() {
+  raycaster.setFromCamera(CENTRO, camera);
+  const hit = raycaster.intersectObjects(interior.children, true)[0];
+  if (!hit) return null;
+  let o = hit.object;
+  while (o && !o.userData.tipo) o = o.parent;
+  return o && o.userData.tipo ? o : null;
+}
+
+function interactuar() {
+  if (estado.escondido) { salirDelEscondite(); return; }
+  const o = objetoMirado();
+  if (!o) return;
+  const tipo = o.userData.tipo;
+  if (tipo === 'generador') {
+    if (estado.combustible > 98) aviso('El generador ya está lleno.');
+    else { estado.combustible = 100; estado.apagon = false; aviso('Recargaste el generador.'); }
+  } else if (tipo === 'armario') {
+    esconderse(o);
+  } else if (tipo === 'info') {
+    aviso(o.userData.texto);
+  }
+}
+
+function esconderse(o) {
+  estado.escondido = o;
+  jugador.x = o.userData.interior.x;
+  jugador.z = o.userData.interior.z;
+  elEscondido.classList.remove('oculto');
+}
+
+function salirDelEscondite() {
+  const o = estado.escondido;
+  jugador.x = o.userData.salida.x;
+  jugador.z = o.userData.salida.z;
+  estado.escondido = null;
+  elEscondido.classList.add('oculto');
+}
+
+function actualizarPrompt() {
+  let texto = '';
+  if (estado.escondido) {
+    texto = '[E] Salir del armario';
+  } else {
+    const o = objetoMirado();
+    if (o) {
+      const tipo = o.userData.tipo;
+      if (tipo === 'generador') texto = `[E] Recargar generador (${Math.round(estado.combustible)}%)`;
+      else if (tipo === 'armario') texto = '[E] Esconderte';
+      else if (tipo === 'info') texto = '[E] Examinar';
+    }
+  }
+  if (texto !== ultimoPrompt) { ultimoPrompt = texto; elPrompt.textContent = texto; }
+}
+
+// ===== LUCES SEGÚN EL GENERADOR =====
+function actualizarLuces() {
+  const on = estado.combustible > 0;
+  let f = on ? 1 : 0;
+  if (on && estado.combustible < 15) f = Math.random() > 0.12 ? 1 : 0.15;   // parpadean con poco combustible
+  lucesCasa.forEach(({ luz, base }) => { luz.intensity = base * f; });
+  matLampara.color.setHex(f > 0.5 ? 0xfff0c8 : 0x1a1a1a);
+  ambiente.intensity = on ? 0.9 : 0.06;   // sin generador la casa queda casi a oscuras: ahí sirve la linterna
+  linterna.intensity = estado.linterna ? 40 : 0;
+  matLamparaGen.color.set(on ? (estado.combustible < 25 ? 0xffaa00 : 0x33ff66) : 0xff2222);
+}
+
+// ===== TIEMPO DE LA NOCHE Y FINAL =====
+const elFin = document.getElementById('fin');
+
+function actualizarJuego(dt) {
+  if (estado.pausado) return;
+
+  // Reloj: 1 hora del juego = CONFIG.segundosPorHora segundos reales
+  estado.tiempoNoche += dt;
+  const minutos = Math.floor(estado.tiempoNoche / CONFIG.segundosPorHora * 60);
+  if (minutos !== estado.minutos) { estado.minutos = minutos; dibujarReloj(minutos); }
+  if (minutos >= CONFIG.horaFinal * 60) { terminar(true); return; }
+
+  // Generador
+  estado.combustible = Math.max(0, estado.combustible - dt * CONFIG.consumoGenerador);
+  if (estado.combustible === 0 && !estado.apagon) { estado.apagon = true; aviso('Se fue la luz. Enciende la linterna con F y recarga el generador.'); }
+  const pct = Math.ceil(estado.combustible);
+  if (pct !== estado.pctMostrado) {
+    estado.pctMostrado = pct;
+    elGen.textContent = 'GENERADOR ' + pct + '%';
+    elGen.classList.toggle('bajo', pct < 25);
+  }
+
+  moverJugador(dt);
+  actualizarPrompt();
+}
+
+function terminar(gano) {
+  estado.fase = 'fin';
+  document.exitPointerLock();
+  elHudJuego.classList.add('oculto');
+  elEscondido.classList.add('oculto');
+  document.getElementById('finTitulo').textContent = gano ? 'AMANECIÓ' : 'GAME OVER';
+  document.getElementById('finTexto').textContent = gano ? 'Sobreviviste hasta las 8:00 AM. La casa queda en paz... por ahora.' : '';
+  elFin.classList.remove('oculto');
+}
+document.getElementById('btnVolver').addEventListener('click', () => location.reload());
 
 // Diseñamos el titulo, con su estilo pixeleado y sangre (Dolor de cabeza parte 1)
 function crearTitulo() {
@@ -409,9 +844,9 @@ const X_PARADA = 1.0;         // dónde se detiene el taxi (respecto a la casa)
 
 // Los guiones de nuestro dueño que se muestran en la introducción, con su tiempo de inicio y fin
 const LINEAS = [
-  { de: 7.0,  a: 11.5, texto: 'Bueno ya llego el taxi, enserio agradezco que me ayudaras con mi casa...' },
-  { de: 12.0, a: 16.0, texto: 'No te preocupes, la puerta esta semiabierta, con luces abiertas para que no te pierdas' },
-  { de: 16.5, a: 21.0, texto: 'En la sala principal te dejé una nota con las llaves. Léela con calma y haz exactamente lo que dice.' },
+  { de: 7.0,  a: 11.5, texto: 'Ya llegó mi taxi. Gracias por aceptar cuidar la casa mientras estoy de viaje.' },
+  { de: 12.0, a: 16.0, texto: 'Te dejé las luces encendidas para que no te pierdas.' },
+  { de: 16.5, a: 21.0, texto: 'En la sala principal te dejé una nota. Léela con calma y haz exactamente lo que dice.' },
   { de: 21.5, a: 25.5, texto: 'Que tengas buena noche. Nos vemos al amanecer.' },
 ];
 
@@ -491,9 +926,7 @@ function entrarASala() {
   exterior.visible = false;
   scene.fog = fogJuego;
   scene.background = COLOR_JUEGO;
-  camera.position.set(0, 1.5, 0);
-  camera.rotation.set(0, 0, 0);
-  objetivo.yaw = 0; objetivo.pitch = 0;
+  Object.assign(jugador, { x: -2, z: 4.5, y: 0, piso: 0, yaw: 0, pitch: 0 });
   fade.style.opacity = 0;
   subtitulo.style.opacity = 0;
   btnSaltar.classList.add('oculto');
@@ -506,6 +939,9 @@ btnSaltar.addEventListener('click', entrarASala);
 document.getElementById('btnEntendido').addEventListener('click', () => {
   panelNota.classList.add('oculto');
   estado.fase = 'juego';
+  estado.pausado = false;
+  elHudJuego.classList.remove('oculto');
+  bloquearPuntero();
 });
 
 // Aqui se muestra la animación principal del juego, que se llama en cada frame y actualiza la posición de la cámara, la luz y los objetos
@@ -527,27 +963,17 @@ function animar() {
     });
   }
 
-  // Aqui nuestra camara se mueve suavemente en el menu para que se vea comodo
   if (estado.fase === 'menu') {
-    objetivo.yaw = Math.sin(t * 0.25) * 0.12;
-    objetivo.pitch = 0.06 + Math.sin(t * 0.2) * 0.02;
-    camera.position.set(OX, 1.7, 6.5 - Math.sin(t * 0.12) * 0.5);
-  }
-
-  if (estado.fase === 'intro') {
-    actualizarIntro(dt);   // la animación controla la cámara
+    // Aqui nuestra camara se mueve suavemente en el menu para que se vea comodo
+    camera.position.set(OX, 1.7, 11 - Math.sin(t * 0.12) * 0.5);
+    camera.rotation.set(0.06 + Math.sin(t * 0.2) * 0.02, Math.sin(t * 0.25) * 0.12, 0);
+  } else if (estado.fase === 'intro') {
+    actualizarIntro(dt);
   } else {
-    // Aqui la camara se mueve hacia donde el jugador mueve con el mouse
-    camera.rotation.y += (objetivo.yaw - camera.rotation.y) * 0.08;
-    camera.rotation.x += (objetivo.pitch - camera.rotation.x) * 0.08;
+    if (estado.fase === 'juego') actualizarJuego(dt);
+    colocarCamara();
+    actualizarLuces();
   }
-
-  // Los controles de la puerta, Posdata: La cual quitare porque fue prueba inicial, no quiero que sea tan fnaf
-  const yDestino = estado.puertaCerrada ? 1.25 : 3.8;
-  puerta.position.y += (yDestino - puerta.position.y) * 0.12;
-
-  // La sala parpadea que miedoo
-  luzSala.intensity = 10 + Math.sin(t * 20) * (Math.random() > 0.97 ? 8 : 0.5);
 
   renderer.render(scene, camera);
 }
