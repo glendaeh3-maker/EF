@@ -6,9 +6,10 @@ const PIXEL = 4;   // estilo pixelado: 3 = suave, 4 = equilibrado, 6 = muy grues
 
 // Ajustes del juego (aquí se cambia la dificultad)
 const CONFIG = {
-  segundosPorHora: 60,      // 60 = noche de 8 minutos (usa 10 para probar el final rápido)
+  segundosPorHora: 60,      // 60 = noche de 8 minutos
   horaFinal: 8,
   consumoGenerador: 0.5,    // % de combustible que pierde por segundo
+    puertasAbiertas: false,   // true = todas las puertas empiezan abiertas
 };
 
 // Medidas de la casa
@@ -104,6 +105,27 @@ const matTela = new THREE.MeshStandardMaterial({ color: 0x3a2a36, roughness: 1 }
 const matArmario = new THREE.MeshStandardMaterial({ color: 0x2e2118, roughness: 0.9 });
 const matPorcelana = new THREE.MeshStandardMaterial({ color: 0x8d9296, roughness: 0.6 });
 const matEscalon = new THREE.MeshStandardMaterial({ color: 0x34302b, roughness: 1 });
+const matAzulejo = new THREE.MeshStandardMaterial({ color: 0x7a8a86, roughness: 0.5 });
+const matAzulejoSuelo = new THREE.MeshStandardMaterial({ color: 0x4a4f4d, roughness: 0.6 });
+const matEspejo = new THREE.MeshStandardMaterial({ color: 0x9fb4c0, roughness: 0.15, metalness: 0.8 });
+const matCortina = new THREE.MeshStandardMaterial({ color: 0x6a8a96, roughness: 1 });
+const matToalla = new THREE.MeshStandardMaterial({ color: 0x8a2a2a, roughness: 1 });
+const matAgua = new THREE.MeshStandardMaterial({ color: 0x2a3a44, roughness: 0.3 });
+const matAlfombra = new THREE.MeshStandardMaterial({ color: 0x4a1c1c, roughness: 1 });
+const matPiedra = new THREE.MeshStandardMaterial({ color: 0x5a5651, roughness: 1 });
+const matHollin = new THREE.MeshBasicMaterial({ color: 0x050403 });
+const matFuego = new THREE.MeshBasicMaterial({ color: 0xff7a1a });
+const matMadera = new THREE.MeshStandardMaterial({ color: 0x5a3d28, roughness: 0.9 });
+const matCeramica = new THREE.MeshStandardMaterial({ color: 0x8a9a96, roughness: 0.5 });
+const matMaceta = new THREE.MeshStandardMaterial({ color: 0x6a3a22, roughness: 1 });
+const matVerde = new THREE.MeshStandardMaterial({ color: 0x1f4a26, roughness: 1 });
+const matPantalla = new THREE.MeshStandardMaterial({ color: 0xcfae7a, roughness: 1 });
+const matCuadro = new THREE.MeshStandardMaterial({ color: 0x1a1410, roughness: 1 });
+const matCuadroInt = new THREE.MeshStandardMaterial({ color: 0x3a4a5a, roughness: 1 });
+const matMetal = new THREE.MeshStandardMaterial({ color: 0x2a2c30, roughness: 0.5, metalness: 0.7 });
+const matsLibros = [0x5a1a1a, 0x1a3a5a, 0x3a4a2a, 0x6a5a2a, 0x2a2a2a]
+  .map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 1 }));
+  
 
 function caja(w, h, d, cx, cy, cz, mat) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -113,6 +135,47 @@ function caja(w, h, d, cx, cy, cz, mat) {
 }
 
 function bloqueaPiso(piso, x0, x1, z0, z1) { colisiones[piso].push({ x0, x1, z0, z1 }); }
+
+// Puertas de los cuartos (se abren y cierran con E)
+const listaPuertas = [];
+const matPuerta = new THREE.MeshStandardMaterial({ color: 0x3a2515, roughness: 0.9 });
+const matPomo = new THREE.MeshStandardMaterial({ color: 0xb08a3a, roughness: 0.4, metalness: 0.8 });
+
+function crearPuerta(h0, h1, z, piso) {
+  const ancho = h1 - h0 - 0.04, alto = ALTO_PUERTA - 0.04;
+  const pivote = new THREE.Group();
+  pivote.position.set(h0 + 0.02, piso * ALTO_PISO, z);        // la bisagra queda en el lado de x menor
+  const hoja = new THREE.Mesh(new THREE.BoxGeometry(ancho, alto, 0.05), matPuerta);
+  hoja.position.set(ancho / 2, 0.02 + alto / 2, 0);
+  pivote.add(hoja);
+  [-1, 1].forEach(lado => {                                   // pomo en las dos caras
+    const pomo = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.08), matPomo);
+    pomo.position.set(ancho - 0.12, 1.05, lado * 0.05);
+    pivote.add(pomo);
+  });
+  const col = { x0: h0, x1: h1, z0: z - GROSOR / 2, z1: z + GROSOR / 2 };   // bloquea el paso mientras está cerrada
+  const d = { abierta: false, angulo: 0, col, piso, pivote };
+  pivote.userData = { tipo: 'puerta', d };
+  interior.add(pivote);
+  listaPuertas.push(d);
+  if (CONFIG.puertasAbiertas) { d.abierta = true; d.angulo = Math.PI / 2; pivote.rotation.y = d.angulo; }
+  else colisiones[piso].push(col);
+}
+
+function alternarPuerta(d) {
+  if (!d.abierta) {
+    d.abierta = true;
+    const i = colisiones[d.piso].indexOf(d.col);
+    if (i >= 0) colisiones[d.piso].splice(i, 1);
+    return;
+  }
+  // No se puede cerrar si el jugador está parado en el marco
+  const dx = jugador.x - clamp(jugador.x, d.col.x0, d.col.x1);
+  const dz = jugador.z - clamp(jugador.z, d.col.z0, d.col.z1);
+  if (jugador.piso === d.piso && dx * dx + dz * dz < 0.35 * 0.35) { aviso('Algo te impide cerrar la puerta.'); return; }
+  d.abierta = false;
+  colisiones[d.piso].push(d.col);
+}
 
 // Muro recto de (x1,z1) a (x2,z2) con huecos de puerta (puertas) y de ventana (ventanas) en las posiciones indicadas
 const ANCHO_VENT = 1.2, ALTO_VENT = 1.4, Y_VENT = 1.8;   // las ventanas miden lo mismo que las de la casa por fuera
@@ -156,6 +219,7 @@ function muro(x1, z1, x2, z2, piso, puertas = [], ventanas = []) {
       const alto = ALTO_MURO - ALTO_PUERTA;
       if (horiz) caja(largo, alto, GROSOR, c, y0 + ALTO_PUERTA + alto / 2, fijo, matPared);
       else caja(GROSOR, alto, largo, fijo, y0 + ALTO_PUERTA + alto / 2, c, matPared);
+      if (horiz) crearPuerta(h0, h1, fijo, piso);    // la hoja de la puerta
       return;
     }
     // Ventana: pared bajo el alféizar, pared sobre el marco, vidrio y cruz (no se puede pasar por ella)
@@ -201,7 +265,59 @@ function armario(x, piso) {
   return m;
 }
 
-// --- Pisos, techos y escalera ---
+// Sofá o sillón: dir = hacia dónde mira (-1 = mira al norte, +1 = mira al sur)
+function sofa(x, z, largo, dir = -1) {
+  mueble(largo, 0.45, 1.0, x, z, 0, matTela);                                              // asiento (con colisión)
+  caja(largo, 0.5, 0.25, x, 0.7, z - dir * 0.4, matTela);                                  // respaldo
+  [-1, 1].forEach(l => caja(0.22, 0.3, 1.0, x + l * (largo / 2 - 0.11), 0.6, z, matTela)); // brazos
+}
+
+// Silla de comedor: dir = hacia dónde mira
+function silla(x, z, dir) {
+  mueble(0.45, 0.45, 0.45, x, z, 0, matMadera);
+  caja(0.45, 0.5, 0.06, x, 0.7, z - dir * 0.2, matMadera);
+}
+
+function planta(x, z) {
+  const maceta = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.17, 0.4, 8), matMaceta);
+  maceta.position.set(x, 0.2, z);
+  const hojas = new THREE.Mesh(new THREE.IcosahedronGeometry(0.4, 0), matVerde);
+  hojas.position.set(x, 0.85, z);
+  interior.add(maceta, hojas);
+  bloqueaPiso(0, x - 0.25, x + 0.25, z - 0.25, z + 0.25);
+}
+
+function lamparaPie(x, z) {
+  const poste = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.6, 6), matMadera);
+  poste.position.set(x, 0.8, z);
+  const pantalla = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.3, 0.35, 8), matPantalla);
+  pantalla.position.set(x, 1.7, z);
+  interior.add(poste, pantalla);
+  bloqueaPiso(0, x - 0.2, x + 0.2, z - 0.2, z + 0.2);
+}
+
+// Cuadro colgado: enPared 'x' = pared norte/sur (el ancho va en x), 'z' = pared este/oeste (el ancho va en z)
+function cuadro(x, y, z, ancho, alto, enPared) {
+  const marco = enPared === 'x' ? [ancho, alto, 0.04] : [0.04, alto, ancho];
+  const lienzo = enPared === 'x' ? [ancho - 0.15, alto - 0.15, 0.05] : [0.05, alto - 0.15, ancho - 0.15];
+  caja(...marco, x, y, z, matCuadro);
+  caja(...lienzo, x, y, z, matCuadroInt);
+}
+
+// Libros en la estantería: cada fila (y) lleva una tabla y libros de tamaños y colores al azar
+function libros(cx, zFrente, ancho, filas) {
+  filas.forEach(y => {
+    caja(ancho, 0.04, 0.16, cx, y, zFrente - 0.06, matMadera);
+    let px = cx - ancho / 2 + 0.05;
+    while (px < cx + ancho / 2 - 0.15) {
+      const w = 0.07 + Math.random() * 0.08, h = 0.25 + Math.random() * 0.15;
+      caja(w, h, 0.12, px + w / 2, y + 0.02 + h / 2, zFrente - 0.06, matsLibros[Math.floor(Math.random() * matsLibros.length)]);
+      px += w + 0.01;
+    }
+  });
+}
+
+// Pisos, techos y escalera
 caja(18, 0.2, 14, 0, -0.1, 0, matSuelo);     // piso de la planta baja
 caja(16, 0.2, 14, -1, 3.1, 0, matSuelo);     // suelo de arriba (A): x de -9 a 7
 caja(2, 0.2, 7, 8, 3.1, -3.5, matSuelo);     // suelo de arriba (B): x 7..9, z -7..0
@@ -214,7 +330,7 @@ for (let i = 0; i < N_ESC; i++) {
   caja(2, alto, paso, 8, alto / 2, ESC.z1 - (i + 0.5) * paso, matEscalon);
 }
 
-// --- Muros exteriores (ambos pisos) ---
+// Muros exteriores (ambos pisos)
 [0, 1].forEach(p => {
   muro(-9, -7, 9, -7, p);
   muro(-9, 7, 9, 7, p, [], p === 0 ? [-6.5, 3.2, 6.5] : [-6.5, -3.2, 0, 3.2, 6.5]);   // fachada: mismas ventanas que se ven desde afuera
@@ -222,14 +338,14 @@ for (let i = 0; i < N_ESC; i++) {
   muro(9, -7, 9, 7, p);
 });
 
-// --- Planta baja ---
+// Planta baja
 muro(-9, 0, 9, 0, 0, [-7, -3, 1.5, 5.5]);    // divide la sala de los cuartos (puertas: baño, generador, cuarto 1, cuarto 2)
 muro(-5, -7, -5, 0, 0);                       // baño | generador
 muro(-1, -7, -1, 0, 0);                       // generador | cuarto 1
 muro(4, -7, 4, 0, 0);                         // cuarto 1 | cuarto 2
 muro(7, 0, 7, 5, 0);                          // pared de la escalera (deja libre el pie de la escalera)
 
-// --- Planta alta ---
+// Planta alta 
 muro(-9, -2, 9, -2, 1, [-6.75, -2.25, 2, 5.5]);   // pasillo | cuartos (puertas: cuarto 3, cuarto 4, baño, trastero)
 muro(-4.5, -7, -4.5, -2, 1);
 muro(0, -7, 0, -2, 1);
@@ -237,32 +353,102 @@ muro(4, -7, 4, -2, 1);
 muro(7, 0, 7, 6, 1);                          // pared de la escalera
 muro(7, 6, 9, 6, 1);                          // cierra el hueco de la escalera
 
-// --- Sala principal (PB) ---
-mueble(3.0, 0.9, 1.0, -6, 6.3, 0, matTela);   // sofá
-mueble(1.6, 0.5, 0.9, -5, 4.4, 0);            // mesa baja
-mueble(2.4, 2.2, 0.5, -3.4, 6.6, 0);          // estantería
-mueble(2.2, 0.8, 1.2, 2.5, 3.5, 0);           // mesa de comedor
+// Sala principal (PB)
+// Chimenea de piedra en la pared de los cuartos (entre las puertas del baño y del generador)
+mueble(2.2, 1.3, 0.7, -5, 0.45, 0, matPiedra);                  // base y repisa
+caja(1.6, 1.7, 0.4, -5, 2.15, 0.3, matPiedra);                  // conducto que sube hasta el techo
+caja(1.1, 0.8, 0.03, -5, 0.5, 0.805, matHollin);                // boca del hogar
+caja(0.9, 0.6, 0.03, -5, 0.5, 0.825, matFuego);                 // fuego
+caja(0.6, 0.1, 0.12, -5, 0.2, 0.84, matMadera);                 // tronco
+cuadro(-5, 2.1, 0.52, 1.0, 0.7, 'x');                           // cuadro sobre la chimenea
+
+// Zona de estar, mirando a la chimenea
+caja(4.4, 0.02, 3.6, -5, 0.01, 3.6, matAlfombra);               // alfombra
+sofa(-5, 4.6, 3.0, -1);                                         // sofá
+sofa(-7.6, 4.6, 1.0, -1);                                       // sillón
+lamparaPie(-3.0, 4.6);
+mueble(1.6, 0.45, 0.8, -5, 2.9, 0, matMadera);                  // mesa baja
+
+// Pared del frente: estantería con libros y aparador (debajo del alféizar de las ventanas)
+mueble(2.4, 2.2, 0.5, -3.4, 6.6, 0);                            // estantería
+libros(-3.4, 6.35, 2.3, [0.45, 0.95, 1.45]);
+mueble(2.0, 0.9, 0.6, 4.9, 6.6, 0, matMadera);                  // aparador
+caja(0.2, 0.35, 0.2, 4.5, 1.075, 6.6, matCeramica);             // jarrón
+
+// Comedor
+caja(3.6, 0.02, 2.4, 2.5, 0.01, 3.5, matAlfombra);              // alfombra
+mueble(2.2, 0.8, 1.2, 2.5, 3.5, 0);                             // mesa de comedor
+caja(2.4, 0.06, 1.4, 2.5, 0.83, 3.5, matMadera);                // tapa de la mesa
+caja(0.2, 0.3, 0.2, 2.5, 1.01, 3.5, matCeramica);               // florero
+silla(1.9, 2.55, 1); silla(3.1, 2.55, 1);                       // sillas del lado norte (miran al sur)
+silla(1.9, 4.45, -1); silla(3.1, 4.45, -1);                     // sillas del lado sur (miran al norte)
+
+// Decoración
+planta(-8.3, 6.3); planta(-8.3, 0.8); planta(6.5, 0.8);
+cuadro(-8.87, 1.9, 2.0, 1.2, 0.8, 'z');
+cuadro(-8.87, 1.9, 5.5, 1.2, 0.8, 'z');
+
+// Puerta principal
 const puertaPrincipal = caja(1.4, 2.4, 0.12, 0, 1.2, 6.84, new THREE.MeshStandardMaterial({ color: 0x2b1a10 }));
 puertaPrincipal.userData = { tipo: 'info', texto: 'La puerta principal está cerrada con llave. Solo queda aguantar hasta las 8:00 AM.' };
 
-// --- Baño 1 (PB) ---
-mueble(0.5, 0.45, 0.7, -8.5, -6.4, 0, matPorcelana);   // inodoro
-mueble(0.6, 0.9, 0.4, -6.0, -6.55, 0, matPorcelana);   // lavabo
-mueble(0.8, 0.6, 1.8, -8.4, -3.5, 0, matPorcelana);    // bañera
+// Piso y azulejos de pared (hasta 1.4 m)
+caja(3.8, 0.02, 6.8, -7, 0.01, -3.5, matAzulejoSuelo);          // piso
+caja(3.8, 1.4, 0.03, -7, 0.7, -6.885, matAzulejo);              // pared norte
+caja(0.03, 1.4, 6.8, -8.885, 0.7, -3.5, matAzulejo);            // pared oeste
+caja(0.03, 1.4, 6.8, -5.115, 0.7, -3.5, matAzulejo);            // pared este
+caja(1.3, 1.4, 0.03, -8.25, 0.7, -0.115, matAzulejo);           // pared sur, a la izquierda de la puerta
+caja(1.3, 1.4, 0.03, -5.75, 0.7, -0.115, matAzulejo);           // pared sur, a la derecha de la puerta
 
-// --- Cuarto 1 y cuarto 2 (PB) ---
+// Bañera en la esquina noroeste, con cortina de ducha
+mueble(0.78, 0.55, 1.8, -8.48, -6.0, 0, matPorcelana);          // cuerpo
+caja(0.6, 0.02, 1.6, -8.48, 0.56, -6.0, matAgua);               // fondo oscuro (da sensación de hueco)
+caja(0.05, 0.25, 0.05, -8.48, 0.68, -6.8, matMetal);            // grifo
+caja(0.03, 0.03, 1.8, -8.1, 2.1, -6.0, matMetal);               // riel de la cortina
+caja(0.03, 1.5, 1.1, -8.1, 1.3, -5.45, matCortina);             // cortina (a medio correr)
+
+// Inodoro en la pared norte
+caja(0.4, 0.4, 0.18, -7.4, 0.65, -6.8, matPorcelana);           // tanque
+caja(0.32, 0.4, 0.5, -7.4, 0.2, -6.58, matPorcelana);           // base
+caja(0.4, 0.05, 0.5, -7.4, 0.43, -6.55, matPorcelana);          // asiento
+bloqueaPiso(0, -7.62, -7.18, -6.9, -6.3);
+
+// Lavabo con espejo
+mueble(0.7, 0.8, 0.45, -6.1, -6.65, 0, matMadera);              // mueble
+caja(0.75, 0.05, 0.5, -6.1, 0.825, -6.65, matPorcelana);        // cubierta
+caja(0.45, 0.02, 0.3, -6.1, 0.855, -6.62, matAgua);             // pileta
+caja(0.04, 0.15, 0.04, -6.1, 0.93, -6.8, matMetal);             // grifo
+caja(0.78, 0.98, 0.02, -6.1, 1.7, -6.89, matMadera);            // marco del espejo
+caja(0.7, 0.9, 0.03, -6.1, 1.7, -6.885, matEspejo);             // espejo
+
+// Pared este: repisa con toallas y toallero
+caja(0.18, 0.04, 0.9, -5.19, 1.5, -4.0, matMadera);             // repisa
+caja(0.16, 0.12, 0.4, -5.19, 1.58, -3.8, matToalla);            // toallas dobladas
+caja(0.1, 0.18, 0.1, -5.19, 1.61, -4.2, matCeramica);           // frasco
+caja(0.03, 0.04, 0.8, -5.15, 1.3, -2.2, matMetal);              // barra del toallero
+caja(0.04, 0.6, 0.5, -5.13, 1.0, -2.2, matToalla);              // toalla colgada
+
+// Detalles de piso
+caja(0.6, 0.02, 1.0, -7.6, 0.025, -5.9, matCortina);            // tapete frente a la bañera
+caja(0.9, 0.02, 0.6, -6.1, 0.025, -5.95, matCortina);           // tapete frente al lavabo
+const cesto = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.11, 0.3, 8), matMetal);
+cesto.position.set(-5.45, 0.15, -6.55);
+interior.add(cesto);
+bloqueaPiso(0, -5.6, -5.3, -6.7, -6.4);
+
+// Cuarto 1 y cuarto 2 (PB) 
 mueble(2.0, 0.5, 1.0, 0.5, -5.5, 0, matTela);          // cama
 armario(3.1, 0);
 mueble(2.0, 0.5, 1.0, 7.5, -5.5, 0, matTela);          // cama
 armario(5.0, 0);
 
-// --- Cuarto 3 y cuarto 4 (arriba) ---
+// Cuarto 3 y cuarto 4 (arriba) 
 mueble(2.0, 0.5, 1.0, -7.5, -5.5, 1, matTela);
 armario(-5.4, 1);
 mueble(2.0, 0.5, 1.0, -3.0, -5.5, 1, matTela);
 armario(-1.2, 1);
 
-// --- Baño 2 y trastero (arriba) ---
+// Baño 2 y trastero (arriba)
 mueble(0.5, 0.45, 0.7, 0.6, -6.4, 1, matPorcelana);
 mueble(0.6, 0.9, 0.4, 2.4, -6.55, 1, matPorcelana);
 mueble(0.8, 0.6, 1.8, 3.4, -3.8, 1, matPorcelana);
@@ -270,24 +456,23 @@ mueble(1.0, 1.0, 1.0, 5.0, -6.0, 1);
 mueble(1.0, 1.0, 1.0, 6.3, -6.0, 1);
 mueble(1.2, 0.7, 1.0, 8.0, -5.8, 1);
 
-// --- Sala de estar (arriba) ---
+// Sala de estar (arriba)
 mueble(2.4, 0.8, 0.9, -6, 5.5, 1, matTela);
 mueble(1.4, 0.7, 0.9, -1, 4, 1);
 
-// --- Lámparas de techo (se ven encendidas o apagadas según el generador) ---
+// Lámparas de techo (se ven encendidas o apagadas según el generador)
 const matLampara = new THREE.MeshBasicMaterial({ color: 0xfff0c8 });
 lucesCasa.forEach(({ luz }) => {
   const arriba = luz.position.y > ALTO_PISO;
   caja(0.5, 0.08, 0.5, luz.position.x, (arriba ? 2 * ALTO_PISO - 0.2 : ALTO_MURO) - 0.04, luz.position.z, matLampara);
 });
 
-// --- Cuarto del generador (PB) ---
+// Cuarto del generador (abajo)
 const matLamparaGen = new THREE.MeshBasicMaterial({ color: 0x33ff66 });
 const generador = new THREE.Group();
 generador.position.set(-3, 0, -5.2);
 generador.userData = { tipo: 'generador' };
 const matGen = new THREE.MeshStandardMaterial({ color: 0x8a3b12, roughness: 0.6, metalness: 0.5 });
-const matMetal = new THREE.MeshStandardMaterial({ color: 0x2a2c30, roughness: 0.5, metalness: 0.7 });
 function parteGen(geo, mat, x, y, z) {
   const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y, z);
@@ -308,7 +493,7 @@ bloqueaPiso(0, -3.8, -2.2, -5.65, -4.75);
   bloqueaPiso(0, x - 0.35, x + 0.35, z - 0.35, z + 0.35);
 });
 
-// --- Reloj de pared (analógico, avanza con la noche) ---
+// Reloj de pared (analógico, avanza con la noche)
 const cvReloj = document.createElement('canvas');
 cvReloj.width = cvReloj.height = 128;
 const ctxR = cvReloj.getContext('2d');
@@ -627,6 +812,8 @@ function interactuar() {
     else { estado.combustible = 100; estado.apagon = false; aviso('Recargaste el generador.'); }
   } else if (tipo === 'armario') {
     esconderse(o);
+  } else if (tipo === 'puerta') {
+    alternarPuerta(o.userData.d);
   } else if (tipo === 'info') {
     aviso(o.userData.texto);
   }
@@ -658,12 +845,13 @@ function actualizarPrompt() {
       if (tipo === 'generador') texto = `[E] Recargar generador (${Math.round(estado.combustible)}%)`;
       else if (tipo === 'armario') texto = '[E] Esconderte';
       else if (tipo === 'info') texto = '[E] Examinar';
+      else if (tipo === 'puerta') texto = o.userData.d.abierta ? '[E] Cerrar puerta' : '[E] Abrir puerta';
     }
   }
   if (texto !== ultimoPrompt) { ultimoPrompt = texto; elPrompt.textContent = texto; }
 }
 
-// ===== LUCES SEGÚN EL GENERADOR =====
+//LUCES SEGÚN EL GENERADOR
 function actualizarLuces() {
   const on = estado.combustible > 0;
   let f = on ? 1 : 0;
@@ -673,6 +861,7 @@ function actualizarLuces() {
   ambiente.intensity = on ? 0.9 : 0.06;   // sin generador la casa queda casi a oscuras: ahí sirve la linterna
   linterna.intensity = estado.linterna ? 40 : 0;
   matLamparaGen.color.set(on ? (estado.combustible < 25 ? 0xffaa00 : 0x33ff66) : 0xff2222);
+  matFuego.color.setRGB(1, 0.35 + Math.random() * 0.25, 0.08);   // el fuego de la chimenea parpadea
 }
 
 // ===== TIEMPO DE LA NOCHE Y FINAL =====
@@ -696,6 +885,10 @@ function actualizarJuego(dt) {
     elGen.textContent = 'GENERADOR ' + pct + '%';
     elGen.classList.toggle('bajo', pct < 25);
   }
+    listaPuertas.forEach(d => {                                  // las puertas giran suave hacia abierta o cerrada
+    d.angulo += ((d.abierta ? Math.PI / 2 : 0) - d.angulo) * Math.min(1, dt * 7);
+    d.pivote.rotation.y = d.angulo;
+  });
 
   moverJugador(dt);
   actualizarPrompt();
