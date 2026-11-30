@@ -257,12 +257,47 @@ function mueble(w, h, d, x, z, piso, mat = matMueble) {
 function armario(x, piso) {
   const zc = -7 + 0.45;
   const m = mueble(1.4, 2.2, 0.7, x, zc, piso, matArmario);
-  m.userData = {
-    tipo: 'armario',
+    m.userData = {
+    tipo: 'escondite',
+    nombre: 'en el armario',
+    piso,
     interior: { x, z: zc },
     salida: { x, z: zc + 1.15 },
+    altura: 1.5,
+    mirar: Math.PI,        // mira hacia afuera del armario (al sur)
   };
   return m;
+}
+
+// Escondites: guarda aquí todos para que el alma pueda saber dónde puedes estar
+const escondites = [];
+const matTrigger = new THREE.MeshBasicMaterial({ visible: false });
+
+// Zona invisible que se puede apuntar con la mira para esconderse (se pone encima de un mueble)
+function escondite(piso, w, h, d, x, z, datos) {
+  const t = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), matTrigger);
+  t.position.set(x, piso * ALTO_PISO + h / 2, z);
+  t.userData = { tipo: 'escondite', piso, altura: 1.6, ...datos };
+  interior.add(t);
+  escondites.push(t);
+  return t;
+}
+
+// Mesa con mantel que cuelga: te metes debajo (sin colisión adentro, porque el jugador se teletransporta)
+function mesaConMantel(x, z, w, d, piso = 0) {
+  const y0 = piso * ALTO_PISO;
+  caja(w, 0.08, d, x, y0 + 0.84, z, matMadera);                          // tablero
+  caja(w + 0.04, 0.5, 0.03, x, y0 + 0.58, z - d / 2, matTela);           // mantel norte
+  caja(w + 0.04, 0.5, 0.03, x, y0 + 0.58, z + d / 2, matTela);           // mantel sur
+  caja(0.03, 0.5, d, x - w / 2, y0 + 0.58, z, matTela);                  // mantel oeste
+  caja(0.03, 0.5, d, x + w / 2, y0 + 0.58, z, matTela);                  // mantel este
+  bloqueaPiso(piso, x - w / 2, x + w / 2, z - d / 2, z + d / 2);
+  escondite(piso, w + 0.1, 0.95, d + 0.1, x, z, {
+    nombre: 'debajo de la mesa',
+    interior: { x, z },
+    salida: { x, z: z + d / 2 + 0.8 },
+    altura: 0.55,
+  });
 }
 
 // Sofá o sillón: dir = hacia dónde mira (-1 = mira al norte, +1 = mira al sur)
@@ -377,11 +412,26 @@ caja(0.2, 0.35, 0.2, 4.5, 1.075, 6.6, matCeramica);             // jarrón
 
 // Comedor
 caja(3.6, 0.02, 2.4, 2.5, 0.01, 3.5, matAlfombra);              // alfombra
-mueble(2.2, 0.8, 1.2, 2.5, 3.5, 0);                             // mesa de comedor
-caja(2.4, 0.06, 1.4, 2.5, 0.83, 3.5, matMadera);                // tapa de la mesa
-caja(0.2, 0.3, 0.2, 2.5, 1.01, 3.5, matCeramica);               // florero
 silla(1.9, 2.55, 1); silla(3.1, 2.55, 1);                       // sillas del lado norte (miran al sur)
 silla(1.9, 4.45, -1); silla(3.1, 4.45, -1);                     // sillas del lado sur (miran al norte)
+mesaConMantel(2.5, 3.5, 2.2, 1.2, 0);                           // mesa de comedor (escondite)
+caja(0.2, 0.3, 0.2, 2.5, 1.03, 3.5, matCeramica);               // florero sobre la mesa
+
+// Ropero junto a la puerta (escondite, se sale hacia la sala)
+const roperoPB = mueble(1.4, 2.2, 0.7, 1.8, 6.55, 0, matArmario);
+roperoPB.userData = {
+  tipo: 'escondite', nombre: 'en el ropero', piso: 0,
+  interior: { x: 1.8, z: 6.55 }, salida: { x: 1.8, z: 5.4 },
+  altura: 1.5, mirar: 0,
+};
+escondites.push(roperoPB);
+
+// Detrás del sofá grande
+escondite(0, 3.2, 1.2, 1.4, -5, 4.6, {
+  nombre: 'detrás del sofá',
+  interior: { x: -5, z: 5.7 }, salida: { x: -5, z: 6.0 },
+  altura: 0.75, mirar: 0,
+});
 
 // Decoración
 planta(-8.3, 6.3); planta(-8.3, 0.8); planta(6.5, 0.8);
@@ -459,6 +509,23 @@ mueble(1.2, 0.7, 1.0, 8.0, -5.8, 1);
 // Sala de estar (arriba)
 mueble(2.4, 0.8, 0.9, -6, 5.5, 1, matTela);
 mueble(1.4, 0.7, 0.9, -1, 4, 1);
+
+// Escondites del pasillo de arriba
+mesaConMantel(3.0, 3.5, 2.0, 1.1, 1);                           // mesa del pasillo
+
+const roperoPA = mueble(0.7, 2.2, 1.4, -8.55, 1.0, 1, matArmario);   // ropero en la pared oeste
+roperoPA.userData = {
+  tipo: 'escondite', nombre: 'en el ropero', piso: 1,
+  interior: { x: -8.55, z: 1.0 }, salida: { x: -7.4, z: 1.0 },
+  altura: 1.5, mirar: -Math.PI / 2,       // mira al este
+};
+escondites.push(roperoPA);
+
+escondite(1, 2.6, 1.0, 1.1, -6, 5.5, {                          // detrás del sofá de la sala de estar
+  nombre: 'detrás del sofá',
+  interior: { x: -6, z: 6.45 }, salida: { x: -4.4, z: 6.2 },
+  altura: 0.7, mirar: 0,
+});
 
 // Lámparas de techo (se ven encendidas o apagadas según el generador)
 const matLampara = new THREE.MeshBasicMaterial({ color: 0xfff0c8 });
@@ -684,7 +751,7 @@ const estado = {
   combustible: 100, pctMostrado: -1,
   linterna: false, escondido: null, apagon: false,
 };
-const jugador = { x: -2, z: 4.5, y: 0, piso: 0, yaw: 0, pitch: 0, bob: 0, moviendo: false };
+const jugador = { x: -2, z: 4.5, y: 0, piso: 0, yaw: 0, pitch: 0, bob: 0, moviendo: false, ojos: 1.6 };
 ajustarVista();
 
 // Aqui definimos los controles (Point n click) - mi objetivo principal
@@ -770,13 +837,16 @@ function moverJugador(dt) {
   }
 }
 
-function colocarCamara() {
+// colocarCamara(dt): la altura de los ojos baja y sube suave
+function colocarCamara(dt = 0.016) {
+  const meta = estado.escondido ? estado.escondido.userData.altura : 1.6;
+  jugador.ojos += (meta - jugador.ojos) * Math.min(1, dt * 8);
   const bob = jugador.moviendo ? Math.sin(jugador.bob) * 0.035 : 0;
-  camera.position.set(jugador.x, jugador.y + 1.6 + bob, jugador.z);
+  camera.position.set(jugador.x, jugador.y + jugador.ojos + bob, jugador.z);
   camera.rotation.set(jugador.pitch, jugador.yaw, 0);
 }
 
-// ===== INTERACCIÓN (generador, armarios, puerta) =====
+// Aqui definimos los elementos del HUD y la interaccion
 const elPrompt = document.getElementById('prompt');
 const elAviso = document.getElementById('aviso');
 const elEscondido = document.getElementById('escondido');
@@ -816,13 +886,17 @@ function interactuar() {
     alternarPuerta(o.userData.d);
   } else if (tipo === 'info') {
     aviso(o.userData.texto);
+  } else if (tipo === 'escondite') {
+    esconderse(o);
   }
 }
 
 function esconderse(o) {
+  const u = o.userData;
   estado.escondido = o;
-  jugador.x = o.userData.interior.x;
-  jugador.z = o.userData.interior.z;
+  jugador.x = u.interior.x;
+  jugador.z = u.interior.z;
+  if (u.mirar !== undefined) { jugador.yaw = u.mirar; jugador.pitch = 0; }
   elEscondido.classList.remove('oculto');
 }
 
@@ -837,7 +911,7 @@ function salirDelEscondite() {
 function actualizarPrompt() {
   let texto = '';
   if (estado.escondido) {
-    texto = '[E] Salir del armario';
+    texto = '[E] Salir';
   } else {
     const o = objetoMirado();
     if (o) {
@@ -846,12 +920,13 @@ function actualizarPrompt() {
       else if (tipo === 'armario') texto = '[E] Esconderte';
       else if (tipo === 'info') texto = '[E] Examinar';
       else if (tipo === 'puerta') texto = o.userData.d.abierta ? '[E] Cerrar puerta' : '[E] Abrir puerta';
+      else if (tipo === 'escondite') texto = '[E] Esconderte ' + o.userData.nombre;
     }
   }
   if (texto !== ultimoPrompt) { ultimoPrompt = texto; elPrompt.textContent = texto; }
 }
 
-//LUCES SEGÚN EL GENERADOR
+//Luces de la casa, que dependen del generador y de la linterna
 function actualizarLuces() {
   const on = estado.combustible > 0;
   let f = on ? 1 : 0;
@@ -862,9 +937,10 @@ function actualizarLuces() {
   linterna.intensity = estado.linterna ? 40 : 0;
   matLamparaGen.color.set(on ? (estado.combustible < 25 ? 0xffaa00 : 0x33ff66) : 0xff2222);
   matFuego.color.setRGB(1, 0.35 + Math.random() * 0.25, 0.08);   // el fuego de la chimenea parpadea
+  linterna.intensity = estado.linterna && !estado.escondido ? 40 : 0; //La linterna se apaga si estas escondido
 }
 
-// ===== TIEMPO DE LA NOCHE Y FINAL =====
+// Aqui es el tiempo de juego
 const elFin = document.getElementById('fin');
 
 function actualizarJuego(dt) {
