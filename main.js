@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { crearEnemigos } from './enemigos.js';
 
 // Aqui lo que hace es definir constantes, como la casa en nuestro menu (que se vea lejos) y que se vea pixeleado
 const OX = 100;    // la casa exterior (menú e introducción) queda lejos de la casa interior (juego)
@@ -12,7 +13,7 @@ const CONFIG = {
     puertasAbiertas: false,   // true = todas las puertas empiezan abiertas
     velocidadViaje: 3.6,      // metros por segundo al caminar entre puntos (más bajo = noche más difícil)
     multiCorrer: 1.5,         // al mantener Shift caminas esta cantidad de veces más rápido
-    velocidadGiro: 7,       // radianes por segundo al girar con el mouse en el borde de la pantalla (más alto = gira más rápido)
+    velocidadGiro: 3.2,       // radianes por segundo al girar con el mouse en el borde de la pantalla (más alto = gira más rápido)
 };
 
 // Medidas de la casa
@@ -669,13 +670,179 @@ function dibujarReloj(minutosJuego) {
 dibujarReloj(0);
 
 const matReloj = new THREE.MeshBasicMaterial({ map: texReloj, transparent: true, color: 0xcccccc });
-function colocarReloj(x, y, z) {
+const relojes = {};   // los relojes de pared: { malla, piso }; Blanca hace sonar uno de ellos
+function colocarReloj(id, piso, x, y, z) {
   const r = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.8), matReloj);
   r.position.set(x, y, z);
+  r.userData = { tipo: 'reloj', id };
   interior.add(r);
+  relojes[id] = { malla: r, piso };
 }
-colocarReloj(-2, 2.2, 0.12);          // sala principal (pared que da a los cuartos)
-colocarReloj(3.5, 5.4, -1.88);        // sala de estar de arriba
+colocarReloj('sala', 0, -2, 2.2, 0.12);          // sala principal (pared que da a los cuartos)
+colocarReloj('arriba', 1, 3.5, 5.4, -1.88);        // sala de estar de arriba
+
+// --- Los hermanos: cuerpos físicos (su inteligencia está en enemigos.js) ---
+// Cada cuerpo se dibuja donde dice su IA: acostado en su cama si duerme, o caminando por la casa si anda suelto
+function crearCuerpo(d) {
+  const raiz = new THREE.Group();            // posición y giro en la casa
+  const cuerpo = new THREE.Group();          // todo el cuerpo va aquí dentro, para poder acostarlo o inclinarlo
+  raiz.add(cuerpo);
+  const mat = c => (typeof c === 'number' ? new THREE.MeshStandardMaterial({ color: c, roughness: 1 }) : c);
+  const parte = (geo, color, x, y, z) => {
+    const m = new THREE.Mesh(geo, mat(color));
+    m.position.set(x, y, z);
+    cuerpo.add(m);
+    return m;
+  };
+  parte(new THREE.CapsuleGeometry(0.26, 0.8, 4, 10), d.ropa, 0, 0.78, 0);                      // torso
+  parte(new THREE.SphereGeometry(0.2, 10, 8), d.piel, 0, 1.62, 0);                             // cabeza
+  [-1, 1].forEach(l => {
+    parte(new THREE.CapsuleGeometry(0.07, 0.55, 3, 6), d.ropa, l * 0.36, 0.85, 0).rotation.z = l * 0.08;   // brazos
+    if (!d.falda) parte(new THREE.CapsuleGeometry(0.1, 0.6, 3, 6), d.pantalon || d.ropa, l * 0.13, 0.32, 0);   // piernas
+  });
+  if (d.falda) parte(new THREE.CylinderGeometry(0.3, 0.48, 0.75, 10), d.ropa, 0, 0.4, 0);       // camisón largo
+  parte(new THREE.SphereGeometry(0.22, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), d.pelo, 0, 1.66, -0.01);   // pelo (media esfera arriba)
+  if (d.peloLargo) parte(new THREE.BoxGeometry(0.38, 0.95, 0.12), d.pelo, 0, 1.2, -0.17);       // pelo largo por la espalda
+  if (d.flequillo) parte(new THREE.BoxGeometry(0.4, 0.3, 0.05), d.pelo, 0, 1.6, 0.2);           // pelo que le tapa la cara
+  if (d.ojos !== null) {
+    const ojo = new THREE.MeshBasicMaterial({ color: d.ojos });                                 // los ojos se ven aunque esté oscuro
+    [-1, 1].forEach(l => parte(new THREE.BoxGeometry(0.06, 0.04, 0.03), ojo, l * 0.07, 1.6, 0.19));
+  }
+  if (d.sonrisa) parte(new THREE.BoxGeometry(0.14, 0.025, 0.03), new THREE.MeshBasicMaterial({ color: 0xe8e8e8 }), 0, 1.53, 0.195);
+  cuerpo.scale.set(d.ancho, d.alto, d.ancho);
+  raiz.visible = false;                      // se muestra cuando empieza la noche
+  scene.add(raiz);
+  return { raiz, cuerpo, ...d, cola: [], vel: 2, piso: 0, camina: false, listo: false };
+}
+
+const DATOS_CUERPOS = {
+  jp:       { ropa: 0x7a1a1a, pantalon: 0x1a1a22, piel: 0xc89a7c, pelo: 0x14100d, ojos: 0xffffff, sonrisa: true, ancho: 1, alto: 1 },
+  danielle: { ropa: 0xcfcfd8, piel: 0xd8d0c8, pelo: 0x050505, ojos: null, falda: true, peloLargo: true, flequillo: true, ancho: 0.95, alto: 1.05 },
+  glenda:   { ropa: 0x24201c, pantalon: 0x14110f, piel: 0xb08a70, pelo: 0x2a1a12, ojos: 0xff2a1a, ancho: 1.3, alto: 1, inclina: 0.28 },
+  jade:     { ropa: 0x2a6a4a, piel: 0xc89a7c, pelo: 0x3a2412, ojos: 0xfff2a0, ancho: 0.85, alto: 0.85 },
+  blanca:   { ropa: 0xe8e8e8, piel: 0xe8e0d8, pelo: 0xf2f2f2, ojos: 0x000000, falda: true, peloLargo: true, ancho: 0.8, alto: 1.12 },
+};
+const cuerpos = {};
+Object.keys(DATOS_CUERPOS).forEach(id => { cuerpos[id] = crearCuerpo(DATOS_CUERPOS[id]); });
+
+// Dónde duerme cada quien (x, z, piso, yaw = hacia dónde queda la cabeza, alto = altura de la cama)
+const CAMAS = {
+  cuarto1: { x: 0.5,  z: -5.5, piso: 0, yaw: Math.PI / 2, alto: 0.5 },
+  cuarto2: { x: 7.5,  z: -5.5, piso: 0, yaw: Math.PI / 2, alto: 0.5 },
+  cuarto3: { x: -7.5, z: -5.5, piso: 1, yaw: Math.PI / 2, alto: 0.5 },
+  cuarto4: { x: -3.0, z: -5.5, piso: 1, yaw: Math.PI / 2, alto: 0.5 },
+  bano2:   { x: 3.5,  z: -6.0, piso: 1, yaw: 0,           alto: 0.4 },   // Blanca duerme en la bañera (provisional)
+};
+
+const restante = (c, pts) => pts.reduce((suma, p, i) => {                  // metros que le faltan por recorrer
+  const [ax, az] = i === 0 ? [c.raiz.position.x, c.raiz.position.z] : pts[i - 1];
+  return suma + Math.hypot(p[0] - ax, p[1] - az);
+}, 0);
+
+let tCuerpos = 0;
+function actualizarCuerpos(dt) {
+  tCuerpos += dt;
+  enemigos.lista.forEach(e => {
+    const c = cuerpos[e.id], cama = CAMAS[e.habitacion];
+
+    if (!c.listo) {                                    // primera vez: cada uno empieza en su cama
+      c.listo = true;
+      c.nodoVisto = e.nodo;
+      c.enCama = e.enCama;
+      c.piso = cama.piso;
+      c.raiz.position.set(cama.x, 0, cama.z);
+      c.raiz.visible = true;
+    }
+
+    // Si la IA cambió de punto, el cuerpo recorre ese camino (a la velocidad justa para llegar cuando ella "llega")
+    if (e.nodo !== c.nodoVisto) {
+      const con = conexiones(c.nodoVisto).find(k => k.a === e.nodo);
+      c.cola.push(...(con ? con.ruta : [posNodo(e.nodo)]));
+      c.nodoVisto = e.nodo;
+      c.vel = Math.min(7, Math.max(1.4, restante(c, c.cola) / (0.85 * e.pasoDuracion)));
+    }
+    // Se levanta (va al centro del cuarto) o vuelve a su cama
+    if (e.enCama !== c.enCama) {
+      c.enCama = e.enCama;
+      if (e.enCama) c.cola.push([cama.x, cama.z]);
+      else c.cola = [posNodo(e.habitacion)];
+      if (c.cola.length === 1) c.vel = 2;
+    }
+
+    // Caminar hacia el siguiente punto
+    c.camina = false;
+    const meta = c.cola[0];
+    if (meta) {
+      const dx = meta[0] - c.raiz.position.x, dz = meta[1] - c.raiz.position.z, d = Math.hypot(dx, dz), paso = c.vel * dt;
+      if (d <= paso) { c.raiz.position.x = meta[0]; c.raiz.position.z = meta[1]; c.cola.shift(); }
+      else {
+        c.raiz.position.x += dx / d * paso;
+        c.raiz.position.z += dz / d * paso;
+        c.mira = Math.atan2(dx, dz);
+        c.camina = true;
+      }
+    }
+    const x = c.raiz.position.x, z = c.raiz.position.z;
+    if (enEscalera(x, z)) c.piso = alturaEn(x, z, c.piso) > ALTO_PISO / 2 ? 1 : 0;
+    else if (!c.cola.length) c.piso = e.enCama ? cama.piso : NODOS[e.nodo].piso;
+
+    // Postura: acostado en la cama, sentada (Jade despierta) o de pie
+    const acostado = e.enCama && !c.cola.length;
+    const bob = c.camina ? Math.abs(Math.sin(tCuerpos * 6)) * 0.05 : 0;
+    if (acostado && !e.sentada) {
+      c.raiz.rotation.y = cama.yaw;
+      c.cuerpo.rotation.set(-Math.PI / 2, 0, 0);
+      c.cuerpo.position.set(0, 0, 0.9 * c.alto);
+      c.raiz.position.y = cama.piso * ALTO_PISO + cama.alto + 0.26 * c.ancho + 0.03;
+    } else {
+      c.cuerpo.rotation.set(c.inclina || 0, 0, c.camina ? Math.sin(tCuerpos * 6) * 0.06 : 0);
+      c.cuerpo.position.set(0, 0, 0);
+      if (acostado) {                                  // Jade se incorpora mirando hacia la puerta
+        c.raiz.rotation.y = 0;
+        c.raiz.position.y = cama.piso * ALTO_PISO + cama.alto - 0.55;
+      } else {                                         // camina mirando hacia donde va; parada, te mira
+        const mirar = c.camina ? c.mira : Math.atan2(jugador.x - x, jugador.z - z);
+        c.raiz.rotation.y += angulo(mirar - c.raiz.rotation.y) * Math.min(1, dt * 8);
+        c.raiz.position.y = alturaEn(x, z, c.piso) + bob;
+      }
+    }
+  });
+
+  // El reloj que suena tiembla
+  Object.keys(relojes).forEach(id => {
+    relojes[id].malla.rotation.z = enemigos.blanca.sonando && enemigos.blanca.reloj === id ? Math.sin(tCuerpos * 55) * 0.06 : 0;
+  });
+}
+
+// Susto: al perder, el cuerpo de quien te atrapó aparece pegado a la cámara un momento antes de la pantalla final
+let susto = null;
+const luzSusto = new THREE.PointLight(0xff3020, 0, 7);
+camera.add(luzSusto);
+function actualizarSusto(dt) {
+  if (!susto) return;
+  susto.t += dt;
+  const c = susto.cuerpo, dir = new THREE.Vector3();
+  camera.getWorldDirection(dir);
+  dir.y = 0;
+  if (dir.lengthSq() > 0) dir.normalize();
+  const esc = 1.1;
+  c.cuerpo.rotation.set(0, 0, 0);
+  c.cuerpo.position.set(0, 0, 0);
+  c.raiz.scale.setScalar(esc);
+  c.raiz.rotation.y = Math.atan2(-dir.x, -dir.z);
+  c.raiz.position.set(
+    camera.position.x + dir.x * 0.9 + (Math.random() - 0.5) * 0.05,
+    camera.position.y - 0.05 - 1.62 * c.alto * esc,
+    camera.position.z + dir.z * 0.9 + (Math.random() - 0.5) * 0.05
+  );
+  luzSusto.intensity = 6 + Math.random() * 4;
+  if (susto.t > 1.6) {
+    luzSusto.intensity = 0;
+    c.raiz.visible = false;
+    susto = null;
+    elFin.classList.remove('oculto');
+  }
+}
 
 // Hacemos la casa por fuera por nuestro menu, con su camino, calle, árboles y luces
 const exterior = new THREE.Group();
@@ -825,6 +992,7 @@ const estado = {
   tiempoNoche: 0, minutos: 0,
   combustible: 100, pctMostrado: -1,
   linterna: false, escondido: null, apagon: false, nodo: 'sala',
+  apagonJP: false, minijuego: false, movimientos: 0,   // luces apagadas por J.P., minijuego del reloj abierto, y cuántas acciones hiciste (Jade lo vigila)
 };
 const jugador = { x: -2, z: 4.5, y: 0, piso: 0, yaw: 0, pitch: 0, bob: 0, moviendo: false, ojos: 1.6 };
 ajustarVista();
@@ -857,7 +1025,7 @@ document.addEventListener('mouseleave', () => raton.set(0, 0));
 const teclas = {};
 addEventListener('keydown', e => {
   teclas[e.code] = true;
-  if (estado.fase !== 'juego') return;
+  if (estado.fase !== 'juego' || estado.minijuego) return;
   if (e.code === 'Escape' || e.code === 'KeyP') ponerPausa(!estado.pausado);
   if (estado.pausado) return;
   if (e.code === 'KeyF') estado.linterna = !estado.linterna;
@@ -970,6 +1138,7 @@ function mostrarMarcadores() {
 const viaje = { puntos: [], i: 0, destino: null, alinear: 0, yawMeta: null };
 
 function iniciarViaje(con) {
+  estado.movimientos++;
   viaje.puntos = con.ruta.map(([x, z]) => ({ x, z }));
   viaje.i = 0;
   viaje.destino = con.a;
@@ -987,7 +1156,7 @@ function moverJugador(dt) {
       const dif = angulo(viaje.yawMeta - jugador.yaw);       // media vuelta con Espacio
       jugador.yaw += dif * Math.min(1, dt * 10);
       if (Math.abs(dif) < 0.02) viaje.yawMeta = null;
-    } else {
+    } else if (!estado.minijuego) {
       // Giro: mouse cerca de los bordes (desde el 30% hacia afuera) o teclas A / D / flechas
       const borde = Math.max(0, Math.abs(raton.x) - 0.3) / 0.7;
       const teclado = (teclas.KeyA || teclas.ArrowLeft ? 1 : 0) - (teclas.KeyD || teclas.ArrowRight ? 1 : 0);
@@ -1048,7 +1217,7 @@ function aviso(texto) {
   temporizadorAviso = setTimeout(() => { elAviso.style.opacity = 0; }, 3000);
 }
 
-const DISTANCIA_MAX = { nodo: 12, puerta: 5, generador: 3.5, escondite: 6, info: 5 };
+const DISTANCIA_MAX = { nodo: 12, puerta: 5, generador: 3.5, escondite: 6, info: 5, reloj: 7 };
 
 function objetoMirado() {
   raycaster.setFromCamera(raton, camera);
@@ -1061,7 +1230,7 @@ function objetoMirado() {
 }
 
 function interactuar() {
-  if (viaje.destino !== null) return;
+  if (viaje.destino !== null || estado.minijuego) return;
   if (estado.escondido) { salirDelEscondite(); return; }
   const o = objetoMirado();
   if (!o) return;
@@ -1076,6 +1245,8 @@ function interactuar() {
     alternarPuerta(u.d);
   } else if (u.tipo === 'escondite') {
     esconderse(o);
+  } else if (u.tipo === 'reloj') {
+    if (!enemigos.blanca.alClickReloj(u.id)) aviso('El reloj marca la hora.');
   } else if (u.tipo === 'info') {
     aviso(u.texto);
   }
@@ -1083,7 +1254,7 @@ function interactuar() {
 
 // Abre o cierra la puerta que apuntas; si no apuntas a ninguna, cierra la puerta abierta más cercana
 function puertaRapida() {
-  if (viaje.destino !== null || estado.escondido) return;
+  if (viaje.destino !== null || estado.escondido || estado.minijuego) return;
   const o = objetoMirado();
   let d = o && (o.userData.tipo === 'nodo' || o.userData.tipo === 'puerta') ? o.userData.d : null;
   if (!d) {
@@ -1099,6 +1270,7 @@ function puertaRapida() {
 }
 
 function esconderse(o) {
+  estado.movimientos++;
   const u = o.userData;
   estado.escondido = o;
   jugador.x = u.interior.x;
@@ -1109,6 +1281,7 @@ function esconderse(o) {
 }
 
 function salirDelEscondite() {
+  estado.movimientos++;
   const n = NODOS[estado.nodo];
   estado.escondido = null;
   jugador.x = n.x;
@@ -1135,6 +1308,7 @@ function actualizarPrompt() {
       else if (u.tipo === 'generador') texto = `[Clic] Recargar generador (${Math.round(estado.combustible)}%)`;
       else if (u.tipo === 'puerta') texto = u.d.abierta ? '[Clic] Cerrar puerta' : '[Clic] Abrir puerta';
       else if (u.tipo === 'escondite') texto = '[Clic] Esconderte ' + u.nombre;
+      else if (u.tipo === 'reloj') texto = enemigos.blanca.puedeApagar(u.id) ? '[Clic] Apagar reloj' : '';
       else if (u.tipo === 'info') texto = '[Clic] Examinar';
     }
   }
@@ -1146,14 +1320,14 @@ function actualizarPrompt() {
 
 //Luces de la casa, que dependen del generador y de la linterna
 function actualizarLuces() {
-  const on = estado.combustible > 0;
+  const on = estado.combustible > 0 && !estado.apagonJP;   // el apagón de J.P. no cuenta como generador vacío
   let f = on ? 1 : 0;
   if (on && estado.combustible < 15) f = Math.random() > 0.12 ? 1 : 0.15;   // parpadean con poco combustible
   lucesCasa.forEach(({ luz, base }) => { luz.intensity = base * f; });
   matLampara.color.setHex(f > 0.5 ? 0xfff0c8 : 0x1a1a1a);
   ambiente.intensity = on ? 0.9 : 0.06;   // sin generador la casa queda casi a oscuras: ahí sirve la linterna
   linterna.intensity = estado.linterna ? 40 : 0;
-  matLamparaGen.color.set(on ? (estado.combustible < 25 ? 0xffaa00 : 0x33ff66) : 0xff2222);
+  matLamparaGen.color.set(estado.combustible > 0 ? (estado.combustible < 25 ? 0xffaa00 : 0x33ff66) : 0xff2222);
   matFuego.color.setRGB(1, 0.35 + Math.random() * 0.25, 0.08);   // el fuego de la chimenea parpadea
   linterna.intensity = estado.linterna && !estado.escondido ? 40 : 0; //La linterna se apaga si estas escondido
 }
@@ -1184,17 +1358,21 @@ function actualizarJuego(dt) {
     d.pivote.rotation.y = d.angulo;
   });
 
+  enemigos.actualizar(dt);
+  actualizarCuerpos(dt);
   moverJugador(dt);
   actualizarPrompt();
 }
 
-function terminar(gano) {
+function terminar(gano, causa = '', quien = null) {
   estado.fase = 'fin';
+  enemigos.blanca.cerrarMinijuego();
   elHudJuego.classList.add('oculto');
   elEscondido.classList.add('oculto');
   document.getElementById('finTitulo').textContent = gano ? 'AMANECIÓ' : 'GAME OVER';
-  document.getElementById('finTexto').textContent = gano ? 'Sobreviviste hasta las 8:00 AM. La casa queda en paz... por ahora.' : '';
-  elFin.classList.remove('oculto');
+  document.getElementById('finTexto').textContent = gano ? 'Sobreviviste hasta las 8:00 AM. La casa queda en paz... por ahora.' : causa;
+  if (!gano && quien && cuerpos[quien.id]) susto = { cuerpo: cuerpos[quien.id], t: 0 };   // primero el susto, luego la pantalla final
+  else elFin.classList.remove('oculto');
 }
 document.getElementById('btnVolver').addEventListener('click', () => location.reload());
 
@@ -1431,6 +1609,19 @@ document.getElementById('btnEntendido').addEventListener('click', () => {
 });
 
 // Aqui se muestra la animación principal del juego, que se llama en cada frame y actualiza la posición de la cámara, la luz y los objetos
+// Los hermanos (la IA está en enemigos.js); este objeto es lo único que ven de main.js
+const juego = {
+  estado, jugador, relojes, conexiones, terminar, aviso,
+  nodoJugador: () => (viaje.destino === null ? estado.nodo : null),          // null mientras caminas: nadie te atrapa a medio camino
+  nodoObjetivoJugador: () => (viaje.destino !== null ? viaje.destino : estado.nodo),
+  puertaDe: (a, b) => {
+    const c = conexiones(a).find(x => x.a === b);
+    return c && c.puerta ? puertaEn(NODOS[a].piso, c.puerta) : null;
+  },
+  abrirPuerta: d => { if (!d.abierta) alternarPuerta(d); },
+};
+const enemigos = crearEnemigos(juego);
+
 const reloj = new THREE.Clock();
 let t = 0;
 
@@ -1459,6 +1650,7 @@ function animar() {
     if (estado.fase === 'juego') actualizarJuego(dt);
     colocarCamara();
     actualizarLuces();
+    actualizarSusto(dt);
   }
 
   renderer.render(scene, camera);
