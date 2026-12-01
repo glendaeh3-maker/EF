@@ -10,6 +10,9 @@ const CONFIG = {
   horaFinal: 8,
   consumoGenerador: 0.5,    // % de combustible que pierde por segundo
     puertasAbiertas: false,   // true = todas las puertas empiezan abiertas
+    velocidadViaje: 3.6,      // metros por segundo al caminar entre puntos (más bajo = noche más difícil)
+    multiCorrer: 1.5,         // al mantener Shift caminas esta cantidad de veces más rápido
+    velocidadGiro: 7,       // radianes por segundo al girar con el mouse en el borde de la pantalla (más alto = gira más rápido)
 };
 
 // Medidas de la casa
@@ -821,95 +824,207 @@ const estado = {
   fase: 'menu', pausado: false,
   tiempoNoche: 0, minutos: 0,
   combustible: 100, pctMostrado: -1,
-  linterna: false, escondido: null, apagon: false,
+  linterna: false, escondido: null, apagon: false, nodo: 'sala',
 };
 const jugador = { x: -2, z: 4.5, y: 0, piso: 0, yaw: 0, pitch: 0, bob: 0, moviendo: false, ojos: 1.6 };
 ajustarVista();
 
-// Aqui definimos los controles (Point n click) - mi objetivo principal
-const teclas = {};
+// Controles point-and-click: el jugador se mueve entre puntos y mira con el mouse.
 const raycaster = new THREE.Raycaster();
-raycaster.far = 2.6;                       // distancia máxima para interactuar
-const CENTRO = new THREE.Vector2(0, 0);
-
-addEventListener('keydown', e => {
-  teclas[e.code] = true;
-  if (estado.fase !== 'juego' || estado.pausado) return;
-  if (e.code === 'KeyE') interactuar();
-  if (e.code === 'KeyF') estado.linterna = !estado.linterna;
-});
-addEventListener('keyup', e => { teclas[e.code] = false; });
-addEventListener('blur', () => { for (const k in teclas) teclas[k] = false; });
-
-addEventListener('mousemove', e => {
-  if (estado.fase !== 'juego' || !document.pointerLockElement) return;
-  jugador.yaw -= e.movementX * 0.0022;
-  jugador.pitch = clamp(jugador.pitch - e.movementY * 0.0022, -1.4, 1.4);
-});
-addEventListener('mousedown', e => {
-  if (estado.fase === 'juego' && !estado.pausado && e.button === 0 && document.pointerLockElement) interactuar();
-});
-
-function bloquearPuntero() {
-  const p = canvas.requestPointerLock();
-  if (p && p.catch) p.catch(() => {});
-}
+raycaster.far = 12;
+const raton = new THREE.Vector2(0, 0);
+const angulo = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 const elPausa = document.getElementById('pausa');
-document.addEventListener('pointerlockchange', () => {
-  if (estado.fase !== 'juego') return;
-  estado.pausado = !document.pointerLockElement;
-  elPausa.classList.toggle('oculto', !estado.pausado);
-});
-document.addEventListener('pointerlockerror', () => {
-  if (estado.fase !== 'juego') return;
-  estado.pausado = true;
-  elPausa.classList.remove('oculto');
-});
-elPausa.addEventListener('click', bloquearPuntero);
+function ponerPausa(si) {
+  estado.pausado = si;
+  elPausa.classList.toggle('oculto', !si);
+}
 
-// Colisión del jugador (círculo contra cajas del piso donde está)
-function libre(x, z) {
-  const R = 0.3;
-  for (const c of colisiones[jugador.piso]) {
-    const dx = x - clamp(x, c.x0, c.x1), dz = z - clamp(z, c.z0, c.z1);
-    if (dx * dx + dz * dz < R * R) return false;
+function actualizarRaton(e) {
+  raton.set((e.clientX / innerWidth) * 2 - 1, -((e.clientY / innerHeight) * 2 - 1));
+}
+addEventListener('pointermove', actualizarRaton);
+addEventListener('pointerdown', e => {
+  actualizarRaton(e);
+  if (estado.fase !== 'juego' || estado.pausado) return;
+  if (e.button === 0) interactuar();
+  else if (e.button === 2) puertaRapida();                      // clic derecho: abrir o cerrar puerta
+});
+addEventListener('pointerup', e => { if (e.pointerType === 'touch') raton.set(0, 0); });
+document.addEventListener('mouseleave', () => raton.set(0, 0));
+
+const teclas = {};
+addEventListener('keydown', e => {
+  teclas[e.code] = true;
+  if (estado.fase !== 'juego') return;
+  if (e.code === 'Escape' || e.code === 'KeyP') ponerPausa(!estado.pausado);
+  if (estado.pausado) return;
+  if (e.code === 'KeyF') estado.linterna = !estado.linterna;
+  if (e.code === 'KeyC') puertaRapida();                       // abre o cierra la puerta
+  if (e.code === 'Space') {                                    // media vuelta rápida
+    e.preventDefault();
+    if (viaje.destino === null) viaje.yawMeta = jugador.yaw + Math.PI;
   }
-  return true;
+});
+addEventListener('keyup', e => { teclas[e.code] = false; });
+addEventListener('blur', () => {
+  for (const k in teclas) teclas[k] = false;
+  if (estado.fase === 'juego') ponerPausa(true);
+});
+addEventListener('contextmenu', e => { if (estado.fase === 'juego') e.preventDefault(); });   // el clic derecho no abre el menú del navegador
+elPausa.addEventListener('click', () => ponerPausa(false));
+
+// Puntos de la casa a los que puedes ir (yaw = hacia dónde miras al llegar)
+const NODOS = {
+  sala:      { x: -2,    z: 4.5,  piso: 0, yaw: 0,            nombre: 'la sala' },
+  escPie:    { x: 6,     z: 5.8,  piso: 0, yaw: -Math.PI / 2, nombre: 'el pie de la escalera' },
+  bano1:     { x: -7,    z: -3.2, piso: 0, yaw: 0,            nombre: 'el baño' },
+  gen:       { x: -3,    z: -3.0, piso: 0, yaw: 0,            nombre: 'el cuarto del generador' },
+  cuarto1:   { x: 1.5,   z: -3.0, piso: 0, yaw: 0,            nombre: 'el cuarto 1' },
+  cuarto2:   { x: 6.5,   z: -3.0, piso: 0, yaw: 0,            nombre: 'el cuarto 2' },
+  arribaEsc: { x: 8,     z: -1.0, piso: 1, yaw: 0,            nombre: 'lo alto de la escalera' },
+  descanso:  { x: 7,     z: -4.0, piso: 1, yaw: 0,            nombre: 'el descanso' },
+  pasillo:   { x: 0.5,   z: 1.0,  piso: 1, yaw: Math.PI / 2,  nombre: 'el pasillo' },
+  salaEstar: { x: -3,    z: 2.0,  piso: 1, yaw: Math.PI,      nombre: 'la sala de estar' },
+  cuarto3:   { x: -6.75, z: -3.0, piso: 1, yaw: 0,            nombre: 'el cuarto 3' },
+  cuarto4:   { x: -2.25, z: -3.0, piso: 1, yaw: 0,            nombre: 'el cuarto 4' },
+  bano2:     { x: 2,     z: -3.2, piso: 1, yaw: 0,            nombre: 'el baño de arriba' },
+};
+
+const ARISTAS = [
+  { de: 'sala', a: 'bano1', puerta: [-7, 0], ruta: [[-2, 2.0], [-7, 1.7], [-7, -1.0], [-7, -3.2]] },
+  { de: 'sala', a: 'gen', puerta: [-3, 0], ruta: [[-2, 2.0], [-3, 1.2], [-3, -1.0], [-3, -3.0]] },
+  { de: 'sala', a: 'cuarto1', puerta: [1.5, 0], ruta: [[-2, 2.0], [1.5, 1.6], [1.5, -1.0], [1.5, -3.0]] },
+  { de: 'sala', a: 'cuarto2', puerta: [5.5, 0], ruta: [[-2, 2.0], [5.5, 1.6], [5.5, -1.0], [6.5, -3.0]] },
+  { de: 'sala', a: 'escPie', ruta: [[2.5, 5.4], [6, 5.8]] },
+  { de: 'escPie', a: 'arribaEsc', ruta: [[8, 5.8], [8, 0], [8, -1.0]], marcaDe: [8, 5.0], marcaA: [8, 0.8] },
+  { de: 'arribaEsc', a: 'descanso', ruta: [[8, -2.5], [7, -4.0]] },
+  { de: 'arribaEsc', a: 'pasillo', ruta: [[6, -1.0], [0.5, 1.0]] },
+  { de: 'descanso', a: 'pasillo', ruta: [[6, -1.0], [0.5, 1.0]] },
+  { de: 'pasillo', a: 'salaEstar', ruta: [[-3, 2.0]] },
+  { de: 'pasillo', a: 'cuarto3', puerta: [-6.75, -2], ruta: [[-6.75, 0.5], [-6.75, -1.0], [-6.75, -3.0]] },
+  { de: 'pasillo', a: 'cuarto4', puerta: [-2.25, -2], ruta: [[-2.25, 0.5], [-2.25, -1.0], [-2.25, -3.0]] },
+  { de: 'pasillo', a: 'bano2', puerta: [2, -2], ruta: [[2, 0.5], [2, -1.0], [2, -3.2]] },
+];
+
+const posNodo = id => [NODOS[id].x, NODOS[id].z];
+
+function conexiones(id) {
+  const out = [];
+  ARISTAS.forEach(e => {
+    if (e.de === id) {
+      out.push({ a: e.a, ruta: e.ruta, puerta: e.puerta, marca: e.marcaDe || e.puerta || posNodo(e.a) });
+    } else if (e.a === id) {
+      const vuelta = [...e.ruta].reverse().slice(1).concat([posNodo(e.de)]);
+      out.push({ a: e.de, ruta: vuelta, puerta: e.puerta, marca: e.marcaA || e.puerta || posNodo(e.de) });
+    }
+  });
+  return out;
+}
+
+function enEscalera(x, z) { return x >= ESC.x0 && x <= ESC.x1 && z >= ESC.z0 && z <= ESC.z1; }
+function alturaEn(x, z, piso) {
+  return enEscalera(x, z) ? ALTO_PISO * (1 - (z - ESC.z0) / (ESC.z1 - ESC.z0)) : piso * ALTO_PISO;
+}
+
+function puertaEn(piso, [x, z]) {
+  return listaPuertas.find(d => d.piso === piso && x >= d.col.x0 && x <= d.col.x1 &&
+    Math.abs(z - (d.col.z0 + d.col.z1) / 2) < 0.2);
+}
+
+const marcadores = [];
+for (let i = 0; i < 6; i++) {
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.16),
+    new THREE.MeshBasicMaterial({ color: 0x66ccff, fog: false, transparent: true, opacity: 0.85 })));
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 6), new THREE.MeshBasicMaterial({ visible: false })));
+  g.userData = { tipo: '' };
+  g.position.y = -50;
+  g.visible = false;
+  interior.add(g);
+  marcadores.push(g);
+}
+
+function ocultarMarcadores() {
+  marcadores.forEach(m => { m.visible = false; m.position.y = -50; m.userData = { tipo: '' }; });
+}
+
+function mostrarMarcadores() {
+  ocultarMarcadores();
+  if (estado.escondido) return;
+  const n = NODOS[estado.nodo];
+  conexiones(estado.nodo).forEach((con, i) => {
+    const m = marcadores[i];
+    let [x, z] = con.marca;
+    if (con.puerta) {
+      const dx = n.x - x, dz = n.z - z, l = Math.hypot(dx, dz) || 1;
+      x += dx / l * 0.5; z += dz / l * 0.5;
+    }
+    m.position.set(x, alturaEn(x, z, n.piso) + 1.15, z);
+    m.userData = { tipo: 'nodo', con, d: con.puerta ? puertaEn(n.piso, con.puerta) : null };
+    m.visible = true;
+  });
+}
+
+const viaje = { puntos: [], i: 0, destino: null, alinear: 0, yawMeta: null };
+
+function iniciarViaje(con) {
+  viaje.puntos = con.ruta.map(([x, z]) => ({ x, z }));
+  viaje.i = 0;
+  viaje.destino = con.a;
+  ocultarMarcadores();
 }
 
 function moverJugador(dt) {
   jugador.moviendo = false;
-  if (estado.escondido) return;
 
-  let ax = 0, az = 0;
-  if (teclas.KeyW || teclas.ArrowUp) az -= 1;
-  if (teclas.KeyS || teclas.ArrowDown) az += 1;
-  if (teclas.KeyA || teclas.ArrowLeft) ax -= 1;
-  if (teclas.KeyD || teclas.ArrowRight) ax += 1;
-  if (!ax && !az) return;
+  if (viaje.destino === null) {
+    if (viaje.alinear > 0) {
+      viaje.alinear -= dt;
+      jugador.yaw += angulo(NODOS[estado.nodo].yaw - jugador.yaw) * Math.min(1, dt * 5);
+    } else if (viaje.yawMeta !== null) {
+      const dif = angulo(viaje.yawMeta - jugador.yaw);       // media vuelta con Espacio
+      jugador.yaw += dif * Math.min(1, dt * 10);
+      if (Math.abs(dif) < 0.02) viaje.yawMeta = null;
+    } else {
+      // Giro: mouse cerca de los bordes (desde el 30% hacia afuera) o teclas A / D / flechas
+      const borde = Math.max(0, Math.abs(raton.x) - 0.3) / 0.7;
+      const teclado = (teclas.KeyA || teclas.ArrowLeft ? 1 : 0) - (teclas.KeyD || teclas.ArrowRight ? 1 : 0);
+      jugador.yaw += (teclado * 2.6 - Math.sign(raton.x) * borde * CONFIG.velocidadGiro) * dt;
+    }
+    jugador.pitch += (raton.y * 0.4 - jugador.pitch) * Math.min(1, dt * 10);
+    return;
+  }
 
+  const p = viaje.puntos[viaje.i];
+  const dx = p.x - jugador.x, dz = p.z - jugador.z, d = Math.hypot(dx, dz);
   const corre = teclas.ShiftLeft || teclas.ShiftRight;
-  const vel = (corre ? 4.2 : 2.6) * dt / Math.hypot(ax, az);
-  const s = Math.sin(jugador.yaw), c = Math.cos(jugador.yaw);
-  const dx = (ax * c + az * s) * vel;
-  const dz = (az * c - ax * s) * vel;
+  const paso = CONFIG.velocidadViaje * (corre ? CONFIG.multiCorrer : 1) * dt;
+  if (d > 0.05) jugador.yaw += angulo(Math.atan2(-dx, -dz) - jugador.yaw) * Math.min(1, dt * 8);
+  jugador.pitch += (0 - jugador.pitch) * Math.min(1, dt * 4);
+  if (d <= paso) { jugador.x = p.x; jugador.z = p.z; viaje.i++; }
+  else { jugador.x += dx / d * paso; jugador.z += dz / d * paso; }
 
-  if (libre(jugador.x + dx, jugador.z)) jugador.x += dx;
-  if (libre(jugador.x, jugador.z + dz)) jugador.z += dz;
   jugador.moviendo = true;
-  jugador.bob += dt * (corre ? 11 : 7);
-
-  // Altura: en la escalera sube o baja suave; fuera de ella se queda en su piso
-  if (jugador.x >= ESC.x0 && jugador.x <= ESC.x1 && jugador.z >= ESC.z0 && jugador.z <= ESC.z1) {
-    jugador.y = ALTO_PISO * (1 - (jugador.z - ESC.z0) / (ESC.z1 - ESC.z0));
+  jugador.bob += dt * (corre ? 11 : 8);
+  if (enEscalera(jugador.x, jugador.z)) {
+    jugador.y = alturaEn(jugador.x, jugador.z, jugador.piso);
     jugador.piso = jugador.y > ALTO_PISO / 2 ? 1 : 0;
   } else {
     jugador.y = jugador.piso * ALTO_PISO;
   }
+
+  if (viaje.i >= viaje.puntos.length) {
+    const n = NODOS[viaje.destino];
+    estado.nodo = viaje.destino;
+    Object.assign(jugador, { x: n.x, z: n.z, piso: n.piso, y: n.piso * ALTO_PISO });
+    viaje.destino = null;
+    viaje.alinear = 0.35;
+    mostrarMarcadores();
+  }
 }
 
-// colocarCamara(dt): la altura de los ojos baja y sube suave
 function colocarCamara(dt = 0.016) {
   const meta = estado.escondido ? estado.escondido.userData.altura : 1.6;
   jugador.ojos += (meta - jugador.ojos) * Math.min(1, dt * 8);
@@ -918,7 +1033,6 @@ function colocarCamara(dt = 0.016) {
   camera.rotation.set(jugador.pitch, jugador.yaw, 0);
 }
 
-// Aqui definimos los elementos del HUD y la interaccion
 const elPrompt = document.getElementById('prompt');
 const elAviso = document.getElementById('aviso');
 const elEscondido = document.getElementById('escondido');
@@ -934,33 +1048,54 @@ function aviso(texto) {
   temporizadorAviso = setTimeout(() => { elAviso.style.opacity = 0; }, 3000);
 }
 
-// Objeto interactivo al que apunta la mira (lo primero que choca el rayo)
+const DISTANCIA_MAX = { nodo: 12, puerta: 5, generador: 3.5, escondite: 6, info: 5 };
+
 function objetoMirado() {
-  raycaster.setFromCamera(CENTRO, camera);
+  raycaster.setFromCamera(raton, camera);
   const hit = raycaster.intersectObjects(interior.children, true)[0];
   if (!hit) return null;
   let o = hit.object;
   while (o && !o.userData.tipo) o = o.parent;
-  return o && o.userData.tipo ? o : null;
+  if (!o || !o.userData.tipo) return null;
+  return hit.distance <= (DISTANCIA_MAX[o.userData.tipo] || 3) ? o : null;
 }
 
 function interactuar() {
+  if (viaje.destino !== null) return;
   if (estado.escondido) { salirDelEscondite(); return; }
   const o = objetoMirado();
   if (!o) return;
-  const tipo = o.userData.tipo;
-  if (tipo === 'generador') {
+  const u = o.userData;
+  if (u.tipo === 'nodo') {
+    if (u.d && !u.d.abierta) alternarPuerta(u.d);              // si está cerrada, se abre y sigues caminando
+    iniciarViaje(u.con);
+  } else if (u.tipo === 'generador') {
     if (estado.combustible > 98) aviso('El generador ya está lleno.');
     else { estado.combustible = 100; estado.apagon = false; aviso('Recargaste el generador.'); }
-  } else if (tipo === 'armario') {
+  } else if (u.tipo === 'puerta') {
+    alternarPuerta(u.d);
+  } else if (u.tipo === 'escondite') {
     esconderse(o);
-  } else if (tipo === 'puerta') {
-    alternarPuerta(o.userData.d);
-  } else if (tipo === 'info') {
-    aviso(o.userData.texto);
-  } else if (tipo === 'escondite') {
-    esconderse(o);
+  } else if (u.tipo === 'info') {
+    aviso(u.texto);
   }
+}
+
+// Abre o cierra la puerta que apuntas; si no apuntas a ninguna, cierra la puerta abierta más cercana
+function puertaRapida() {
+  if (viaje.destino !== null || estado.escondido) return;
+  const o = objetoMirado();
+  let d = o && (o.userData.tipo === 'nodo' || o.userData.tipo === 'puerta') ? o.userData.d : null;
+  if (!d) {
+    const n = NODOS[estado.nodo];
+    const dist = p => Math.hypot((p.col.x0 + p.col.x1) / 2 - jugador.x, (p.col.z0 + p.col.z1) / 2 - jugador.z);
+    d = conexiones(estado.nodo).filter(c => c.puerta).map(c => puertaEn(n.piso, c.puerta))
+      .filter(p => p && p.abierta).sort((a, b) => dist(a) - dist(b))[0];
+  }
+  if (!d) return;
+  const estabaAbierta = d.abierta;
+  alternarPuerta(d);
+  if (d.abierta !== estabaAbierta) aviso(d.abierta ? 'Abriste la puerta.' : 'Cerraste la puerta.');
 }
 
 function esconderse(o) {
@@ -969,32 +1104,43 @@ function esconderse(o) {
   jugador.x = u.interior.x;
   jugador.z = u.interior.z;
   if (u.mirar !== undefined) { jugador.yaw = u.mirar; jugador.pitch = 0; }
+  ocultarMarcadores();
   elEscondido.classList.remove('oculto');
 }
 
 function salirDelEscondite() {
-  const o = estado.escondido;
-  jugador.x = o.userData.salida.x;
-  jugador.z = o.userData.salida.z;
+  const n = NODOS[estado.nodo];
   estado.escondido = null;
+  jugador.x = n.x;
+  jugador.z = n.z;
   elEscondido.classList.add('oculto');
+  mostrarMarcadores();
 }
 
 function actualizarPrompt() {
   let texto = '';
-  if (estado.escondido) {
-    texto = '[E] Salir';
+  if (viaje.destino !== null) {
+    texto = '';
+  } else if (estado.escondido) {
+    texto = '[Clic] Salir';
   } else {
     const o = objetoMirado();
     if (o) {
-      const tipo = o.userData.tipo;
-      if (tipo === 'generador') texto = `[E] Recargar generador (${Math.round(estado.combustible)}%)`;
-      else if (tipo === 'armario') texto = '[E] Esconderte';
-      else if (tipo === 'info') texto = '[E] Examinar';
-      else if (tipo === 'puerta') texto = o.userData.d.abierta ? '[E] Cerrar puerta' : '[E] Abrir puerta';
-      else if (tipo === 'escondite') texto = '[E] Esconderte ' + o.userData.nombre;
+      const u = o.userData;
+      if (u.tipo === 'nodo') {
+        if (!u.d) texto = '[Clic] Ir a ' + NODOS[u.con.a].nombre;
+        else if (u.d.abierta) texto = '[Clic] Ir a ' + NODOS[u.con.a].nombre + '   ·   [Clic derecho] Cerrar puerta';
+        else texto = '[Clic] Abrir e ir a ' + NODOS[u.con.a].nombre;
+      }
+      else if (u.tipo === 'generador') texto = `[Clic] Recargar generador (${Math.round(estado.combustible)}%)`;
+      else if (u.tipo === 'puerta') texto = u.d.abierta ? '[Clic] Cerrar puerta' : '[Clic] Abrir puerta';
+      else if (u.tipo === 'escondite') texto = '[Clic] Esconderte ' + u.nombre;
+      else if (u.tipo === 'info') texto = '[Clic] Examinar';
     }
   }
+  marcadores.forEach(m => {
+    if (m.visible) m.children[0].material.color.setHex(m.userData.d && !m.userData.d.abierta ? 0xffaa33 : 0x66ccff);
+  });
   if (texto !== ultimoPrompt) { ultimoPrompt = texto; elPrompt.textContent = texto; }
 }
 
@@ -1034,7 +1180,7 @@ function actualizarJuego(dt) {
     elGen.classList.toggle('bajo', pct < 25);
   }
     listaPuertas.forEach(d => {                                  // las puertas giran suave hacia abierta o cerrada
-    d.angulo += ((d.abierta ? Math.PI / 2 : 0) - d.angulo) * Math.min(1, dt * 7);
+    d.angulo += ((d.abierta ? Math.PI / 2 : 0) - d.angulo) * Math.min(1, dt * 12);
     d.pivote.rotation.y = d.angulo;
   });
 
@@ -1044,7 +1190,6 @@ function actualizarJuego(dt) {
 
 function terminar(gano) {
   estado.fase = 'fin';
-  document.exitPointerLock();
   elHudJuego.classList.add('oculto');
   elEscondido.classList.add('oculto');
   document.getElementById('finTitulo').textContent = gano ? 'AMANECIÓ' : 'GAME OVER';
@@ -1282,7 +1427,7 @@ document.getElementById('btnEntendido').addEventListener('click', () => {
   estado.fase = 'juego';
   estado.pausado = false;
   elHudJuego.classList.remove('oculto');
-  bloquearPuntero();
+  mostrarMarcadores();
 });
 
 // Aqui se muestra la animación principal del juego, que se llama en cada frame y actualiza la posición de la cámara, la luz y los objetos
