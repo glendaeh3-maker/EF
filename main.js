@@ -301,10 +301,11 @@ function mesaConMantel(x, z, w, d, piso = 0) {
 }
 
 // Sofá o sillón: dir = hacia dónde mira (-1 = mira al norte, +1 = mira al sur)
-function sofa(x, z, largo, dir = -1) {
-  mueble(largo, 0.45, 1.0, x, z, 0, matTela);                                              // asiento (con colisión)
-  caja(largo, 0.5, 0.25, x, 0.7, z - dir * 0.4, matTela);                                  // respaldo
-  [-1, 1].forEach(l => caja(0.22, 0.3, 1.0, x + l * (largo / 2 - 0.11), 0.6, z, matTela)); // brazos
+function sofa(x, z, largo, dir = -1, piso = 0) {
+  const y0 = piso * ALTO_PISO;
+  mueble(largo, 0.45, 1.0, x, z, piso, matTela);                                                  // asiento (con colisión)
+  caja(largo, 0.5, 0.25, x, y0 + 0.7, z - dir * 0.4, matTela);                                    // respaldo
+  [-1, 1].forEach(l => caja(0.22, 0.3, 1.0, x + l * (largo / 2 - 0.11), y0 + 0.6, z, matTela));   // brazos
 }
 
 // Silla de comedor: dir = hacia dónde mira
@@ -313,22 +314,24 @@ function silla(x, z, dir) {
   caja(0.45, 0.5, 0.06, x, 0.7, z - dir * 0.2, matMadera);
 }
 
-function planta(x, z) {
+function planta(x, z, piso = 0) {
+  const y0 = piso * ALTO_PISO;
   const maceta = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.17, 0.4, 8), matMaceta);
-  maceta.position.set(x, 0.2, z);
+  maceta.position.set(x, y0 + 0.2, z);
   const hojas = new THREE.Mesh(new THREE.IcosahedronGeometry(0.4, 0), matVerde);
-  hojas.position.set(x, 0.85, z);
+  hojas.position.set(x, y0 + 0.85, z);
   interior.add(maceta, hojas);
-  bloqueaPiso(0, x - 0.25, x + 0.25, z - 0.25, z + 0.25);
+  bloqueaPiso(piso, x - 0.25, x + 0.25, z - 0.25, z + 0.25);
 }
 
-function lamparaPie(x, z) {
+function lamparaPie(x, z, piso = 0) {
+  const y0 = piso * ALTO_PISO;
   const poste = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.6, 6), matMadera);
-  poste.position.set(x, 0.8, z);
+  poste.position.set(x, y0 + 0.8, z);
   const pantalla = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.3, 0.35, 8), matPantalla);
-  pantalla.position.set(x, 1.7, z);
+  pantalla.position.set(x, y0 + 1.7, z);
   interior.add(poste, pantalla);
-  bloqueaPiso(0, x - 0.2, x + 0.2, z - 0.2, z + 0.2);
+  bloqueaPiso(piso, x - 0.2, x + 0.2, z - 0.2, z + 0.2);
 }
 
 // Cuadro colgado: enPared 'x' = pared norte/sur (el ancho va en x), 'z' = pared este/oeste (el ancho va en z)
@@ -381,8 +384,7 @@ muro(4, -7, 4, 0, 0);                         // cuarto 1 | cuarto 2
 muro(7, 0, 7, 5, 0);                          // pared de la escalera (deja libre el pie de la escalera)
 
 // Planta alta 
-muro(-9, -2, 9, -2, 1, [-6.75, -2.25, 2, 5.5]);   // pasillo | cuartos (puertas: cuarto 3, cuarto 4, baño, trastero)
-muro(-4.5, -7, -4.5, -2, 1);
+muro(-9, -2, 4, -2, 1, [-6.75, -2.25, 2]);   // pasillo | cuartos (puertas: cuarto 3, cuarto 4, baño). Desde x = 4 queda abierto el descanso de la escaleramuro(-4.5, -7, -4.5, -2, 1);
 muro(0, -7, 0, -2, 1);
 muro(4, -7, 4, -2, 1);
 muro(7, 0, 7, 6, 1);                          // pared de la escalera
@@ -499,16 +501,86 @@ mueble(2.0, 0.5, 1.0, -3.0, -5.5, 1, matTela);
 armario(-1.2, 1);
 
 // Baño 2 y trastero (arriba)
-mueble(0.5, 0.45, 0.7, 0.6, -6.4, 1, matPorcelana);
-mueble(0.6, 0.9, 0.4, 2.4, -6.55, 1, matPorcelana);
-mueble(0.8, 0.6, 1.8, 3.4, -3.8, 1, matPorcelana);
-mueble(1.0, 1.0, 1.0, 5.0, -6.0, 1);
-mueble(1.0, 1.0, 1.0, 6.3, -6.0, 1);
-mueble(1.2, 0.7, 1.0, 8.0, -5.8, 1);
+const yb = ALTO_PISO;
+// Piso y azulejos de pared (hasta 1.4 m)
+caja(3.8, 0.02, 4.8, 2, yb + 0.01, -4.5, matAzulejoSuelo);         // piso
+caja(3.8, 1.4, 0.03, 2, yb + 0.7, -6.885, matAzulejo);             // pared norte
+caja(0.03, 1.4, 4.8, 0.115, yb + 0.7, -4.5, matAzulejo);           // pared oeste
+caja(0.03, 1.4, 4.8, 3.885, yb + 0.7, -4.5, matAzulejo);           // pared este
+caja(1.3, 1.4, 0.03, 0.75, yb + 0.7, -2.115, matAzulejo);          // pared sur, a la izquierda de la puerta
+caja(1.3, 1.4, 0.03, 3.25, yb + 0.7, -2.115, matAzulejo);          // pared sur, a la derecha de la puerta
+
+// Bañera pegada a la pared este, con cortina
+mueble(0.78, 0.55, 1.8, 3.5, -6.0, 1, matPorcelana);
+caja(0.6, 0.02, 1.6, 3.5, yb + 0.56, -6.0, matAgua);               // fondo oscuro
+caja(0.05, 0.25, 0.05, 3.5, yb + 0.68, -6.8, matMetal);            // grifo
+caja(0.03, 0.03, 1.8, 3.1, yb + 2.1, -6.0, matMetal);              // riel de la cortina
+caja(0.03, 1.5, 1.1, 3.1, yb + 1.3, -5.45, matCortina);            // cortina a medio correr
+
+// Inodoro en la pared norte
+caja(0.4, 0.4, 0.18, 0.7, yb + 0.65, -6.8, matPorcelana);          // tanque
+caja(0.32, 0.4, 0.5, 0.7, yb + 0.2, -6.58, matPorcelana);          // base
+caja(0.4, 0.05, 0.5, 0.7, yb + 0.43, -6.55, matPorcelana);         // asiento
+bloqueaPiso(1, 0.48, 0.92, -6.9, -6.3);
+
+// Lavabo con espejo
+mueble(0.7, 0.8, 0.45, 2.1, -6.65, 1, matMadera);
+caja(0.75, 0.05, 0.5, 2.1, yb + 0.825, -6.65, matPorcelana);       // cubierta
+caja(0.45, 0.02, 0.3, 2.1, yb + 0.855, -6.62, matAgua);            // pileta
+caja(0.04, 0.15, 0.04, 2.1, yb + 0.93, -6.8, matMetal);            // grifo
+caja(0.78, 0.98, 0.02, 2.1, yb + 1.7, -6.89, matMadera);           // marco del espejo
+caja(0.7, 0.9, 0.03, 2.1, yb + 1.7, -6.885, matEspejo);            // espejo
+
+// Pared oeste: repisa con toallas y toallero
+caja(0.18, 0.04, 0.9, 0.19, yb + 1.5, -4.0, matMadera);            // repisa
+caja(0.16, 0.12, 0.4, 0.19, yb + 1.58, -3.8, matToalla);           // toallas dobladas
+caja(0.1, 0.18, 0.1, 0.19, yb + 1.61, -4.2, matCeramica);          // frasco
+caja(0.03, 0.04, 0.8, 0.15, yb + 1.3, -5.2, matMetal);             // barra del toallero
+caja(0.04, 0.6, 0.5, 0.17, yb + 1.0, -5.2, matToalla);             // toalla colgada
+
+// Detalles de piso
+caja(0.5, 0.02, 1.0, 2.85, yb + 0.025, -5.95, matCortina);         // tapete frente a la bañera
+caja(0.9, 0.02, 0.6, 2.1, yb + 0.025, -5.95, matCortina);          // tapete frente al lavabo
+const cesto2 = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.11, 0.3, 8), matMetal);
+cesto2.position.set(0.35, yb + 0.15, -5.6);
+interior.add(cesto2);
+bloqueaPiso(1, 0.2, 0.5, -5.75, -5.45);
 
 // Sala de estar (arriba)
-mueble(2.4, 0.8, 0.9, -6, 5.5, 1, matTela);
-mueble(1.4, 0.7, 0.9, -1, 4, 1);
+const ya = ALTO_PISO;                                              // altura del piso de arriba
+
+// Alfombras
+caja(11, 0.02, 1.6, -1.5, ya + 0.01, 0.9, matAlfombra);            // alfombra larga del pasillo
+caja(4.2, 0.02, 3.2, -6, ya + 0.01, 4.0, matAlfombra);             // alfombra de la zona de estar
+
+// Zona de estar (el sofá queda en el mismo sitio donde está el escondite)
+sofa(-6, 5.5, 2.6, -1, 1);
+mueble(1.4, 0.4, 0.8, -6, 3.7, 1, matMadera);                      // mesa baja
+caja(0.3, 0.05, 0.22, -6.2, ya + 0.425, 3.7, matsLibros[0]);       // libro
+caja(0.1, 0.1, 0.1, -5.7, ya + 0.45, 3.75, matCeramica);           // taza
+mueble(0.5, 0.45, 0.5, -4.2, 3.7, 1, matTela);                     // pufs
+mueble(0.5, 0.45, 0.5, -7.8, 3.7, 1, matTela);
+lamparaPie(-8.3, 5.8, 1);
+planta(-3.4, 6.3, 1);
+cuadro(-8.87, ya + 1.9, 2.6, 1.2, 0.8, 'z');                       // cuadros en la pared oeste
+cuadro(-8.87, ya + 1.9, 4.4, 1.2, 0.8, 'z');
+
+// Pared de las puertas: dos consolas con cuadros
+mueble(1.6, 0.8, 0.4, -4.5, -1.68, 1, matMadera);
+caja(0.2, 0.3, 0.2, -4.9, ya + 0.95, -1.68, matCeramica);          // jarrón
+cuadro(-4.5, ya + 1.9, -1.93, 1.4, 0.9, 'x');
+mueble(1.4, 0.8, 0.4, -0.1, -1.68, 1, matMadera);
+caja(0.15, 0.3, 0.15, -0.1, ya + 0.95, -1.68, matMadera);          // lámpara de mesa (base y pantalla)
+caja(0.3, 0.22, 0.3, -0.1, ya + 1.2, -1.68, matPantalla);
+cuadro(-0.1, ya + 1.9, -1.93, 1.0, 0.7, 'x');
+
+// Junto a las escaleras: banco, cuadro y planta
+mueble(0.5, 0.45, 1.6, 6.55, 3.0, 1, matMadera);
+cuadro(6.87, ya + 1.9, 3.0, 1.2, 0.8, 'z');
+planta(6.5, 5.3, 1);
+
+// Florero sobre la mesa del pasillo (la que creaste con mesaConMantel(3.0, 3.5, 2.0, 1.1, 1))
+caja(0.2, 0.3, 0.2, 3.0, ya + 1.03, 3.5, matCeramica);
 
 // Escondites del pasillo de arriba
 mesaConMantel(3.0, 3.5, 2.0, 1.1, 1);                           // mesa del pasillo
