@@ -72,6 +72,8 @@
   #titulo { height:auto; image-rendering:pixelated; animation:parpadeo 7s infinite;
             filter:drop-shadow(0 0 12px rgba(150,15,15,.5)); margin-bottom:4px; }
   #menu .sub { font-size:20px; letter-spacing:.3em; opacity:.7; margin:4px 0 22px; }
+  .acciones-menu { display:flex; gap:12px; width:min(420px, 90%); }
+  .acciones-menu .btn { flex:1; min-width:0; width:auto; }
 
   .btn { font:inherit; font-size:26px; letter-spacing:.18em; padding:8px 0; width:min(300px, 60%);
          background:rgba(0,0,0,.6); color:#d8d2c4; border:2px solid rgba(216,210,196,.35);
@@ -121,10 +123,16 @@
 <div id="menu">
   <canvas id="titulo" aria-label="Before Daylight"></canvas>
   <div class="sub">Puedes sobrevivir?</div>
-  <button class="btn" id="btnJugar">JUGAR</button>
+  <div class="acciones-menu">
+    <button class="btn" id="btnJugar">JUGAR</button>
+    <button class="btn" id="btnContinuar" hidden>CONTINUAR</button>
+  </div>
   <button class="btn" id="btnComo">CÓMO JUGAR</button>
-  <button class="btn" id="btnModos" disabled>MODOS 🔒</button>
-  <div class="nota">Los modos se desbloquean al completar la noche</div>
+  <!-- Aqui iremos guardando los logros mas importantes de cada jugador, cuando los tengamos listos :D -->
+  <button class="btn" id="btnLogros" disabled>LOGROS 🔒</button>
+  <!-- Aqui pondremos los extras para descubrir mas cosas de la casa y sus habitantes -->
+  <button class="btn" id="btnExtras" disabled>EXTRAS 🔒</button>
+  <div class="nota">Logros y extras: próximamente</div>
 </div>
 
 <!-- Aqui podemos ver la guia de juego, que nos explica como jugar y sobrevivir en el juego -->

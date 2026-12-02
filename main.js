@@ -1286,6 +1286,7 @@ const elPausa = document.getElementById('pausa');
 function ponerPausa(si) {
   estado.pausado = si;
   elPausa.classList.toggle('oculto', !si);
+  if (si && estado.fase === 'juego') guardarPartida();
 }
 
 function actualizarRaton(e) {
@@ -1448,7 +1449,8 @@ function moverJugador(dt) {
   const p = viaje.puntos[viaje.i];
   const dx = p.x - jugador.x, dz = p.z - jugador.z, d = Math.hypot(dx, dz);
   const corre = teclas.ShiftLeft || teclas.ShiftRight;
-  const paso = CONFIG.velocidadViaje * (corre ? CONFIG.multiCorrer : 1) * dt;
+  const enEscaleraAhora = enEscalera(jugador.x, jugador.z);
+  const paso = CONFIG.velocidadViaje * (corre ? CONFIG.multiCorrer : 1) * (enEscaleraAhora ? 2.5 : 1) * dt;
   if (d > 0.05) jugador.yaw += angulo(Math.atan2(-dx, -dz) - jugador.yaw) * Math.min(1, dt * 8);
   jugador.pitch += (0 - jugador.pitch) * Math.min(1, dt * 4);
   if (d <= paso) { jugador.x = p.x; jugador.z = p.z; viaje.i++; }
@@ -1642,9 +1644,16 @@ function actualizarJuego(dt) {
   actualizarCuerpos(dt);
   moverJugador(dt);
   actualizarPrompt();
+
+  temporizadorGuardado += dt;
+  if (temporizadorGuardado >= 10) {
+    temporizadorGuardado = 0;
+    guardarPartida();
+  }
 }
 
 function terminar(gano, causa = '', quien = null) {
+  localStorage.removeItem(CLAVE_GUARDADO);
   estado.fase = 'fin';
   enemigos.blanca.cerrarMinijuego();
   elHudJuego.classList.add('oculto');
@@ -1886,6 +1895,7 @@ document.getElementById('btnEntendido').addEventListener('click', () => {
   estado.pausado = false;
   elHudJuego.classList.remove('oculto');
   mostrarMarcadores();
+  guardarPartida();
 });
 
 // Aqui se muestra la animación principal del juego, que se llama en cada frame y actualiza la posición de la cámara, la luz y los objetos
@@ -1930,6 +1940,126 @@ const director = {
 };
 juego.director = director;
 const enemigos = crearEnemigos(juego);
+
+const CLAVE_GUARDADO = 'before-daylight-partida';
+let temporizadorGuardado = 0;
+
+function guardarPartida() {
+  if (!enemigos || estado.fase !== 'juego') return;
+
+  const datos = {
+    version: 1,
+    estado: {
+      tiempoNoche: estado.tiempoNoche,
+      minutos: estado.minutos,
+      combustible: estado.combustible,
+      linterna: estado.linterna,
+      escondidoNombre: estado.escondido?.userData?.nombre || null,
+      apagon: estado.apagon,
+      apagonJP: estado.apagonJP,
+      nodo: estado.nodo,
+      movimientos: estado.movimientos,
+    },
+    jugador: {
+      x: jugador.x, z: jugador.z, y: jugador.y,
+      piso: jugador.piso, yaw: jugador.yaw, pitch: jugador.pitch,
+    },
+    puertas: listaPuertas.map(d => d.abierta),
+    director: { activo: director.activo, pausa: director.pausa },
+    enemigos: enemigos.lista.map(e => ({
+      id: e.id,
+      fase: e.fase,
+      nodo: e.nodo,
+      temporizador: e.temporizador,
+      espera: e.espera,
+      ruta: e.ruta,
+      paradas: e.paradas,
+      objetivo: e.objetivo,
+      crujido: e.crujido,
+      cazando: e.cazando,
+      despierta: e.despierta,
+      gracia: e.gracia,
+      estabaAqui: e.estabaAqui,
+      vistos: e.vistos,
+      reloj: e.reloj,
+      paciencia: e.paciencia,
+      timbre: e.timbre,
+    })),
+  };
+
+  localStorage.setItem(CLAVE_GUARDADO, JSON.stringify(datos));
+  document.getElementById('btnContinuar').hidden = false;
+}
+
+function cargarPartida() {
+  let datos;
+  try {
+    datos = JSON.parse(localStorage.getItem(CLAVE_GUARDADO));
+  } catch {
+    localStorage.removeItem(CLAVE_GUARDADO);
+    return false;
+  }
+  if (!datos || datos.version !== 1) return false;
+
+  Object.assign(estado, datos.estado, {
+    fase: 'juego',
+    pausado: false,
+    escondido: null,
+    minijuego: false,
+    pctMostrado: -1,
+  });
+  Object.assign(jugador, datos.jugador);
+  viaje.destino = null;
+  viaje.puntos = [];
+  viaje.i = 0;
+
+  datos.puertas?.forEach((abierta, i) => {
+    const d = listaPuertas[i];
+    if (!d) return;
+    d.abierta = abierta;
+    d.angulo = abierta ? Math.PI / 2 : 0;
+    d.pivote.rotation.y = d.angulo;
+    const colIndex = colisiones[d.piso].indexOf(d.col);
+    if (abierta && colIndex >= 0) colisiones[d.piso].splice(colIndex, 1);
+    if (!abierta && colIndex < 0) colisiones[d.piso].push(d.col);
+  });
+
+  datos.enemigos?.forEach(datosEnemigo => {
+    const enemigo = enemigos.lista.find(e => e.id === datosEnemigo.id);
+    if (enemigo) Object.assign(enemigo, datosEnemigo);
+  });
+
+  director.activo = datos.director?.activo || null;
+  director.pausa = datos.director?.pausa || 0;
+
+  if (datos.estado.escondidoNombre) {
+    const escondite = escondites.find(e => e.userData.nombre === datos.estado.escondidoNombre);
+    if (escondite) {
+      estado.escondido = escondite;
+      jugador.x = escondite.userData.interior.x;
+      jugador.z = escondite.userData.interior.z;
+      elEscondido.classList.remove('oculto');
+    }
+  }
+
+  exterior.visible = false;
+  menu.classList.add('oculto');
+  panelNota.classList.add('oculto');
+  fade.style.opacity = 0;
+  scene.fog = fogJuego;
+  scene.background = COLOR_JUEGO;
+  elHudJuego.classList.remove('oculto');
+  dibujarReloj(estado.minutos);
+  ocultarMarcadores();
+  if (!estado.escondido) mostrarMarcadores();
+  ajustarVista();
+  temporizadorGuardado = 0;
+  return true;
+}
+
+const btnContinuar = document.getElementById('btnContinuar');
+btnContinuar.hidden = !localStorage.getItem(CLAVE_GUARDADO);
+btnContinuar.addEventListener('click', cargarPartida);
 
 const reloj = new THREE.Clock();
 let t = 0;
