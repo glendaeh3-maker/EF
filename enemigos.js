@@ -4,8 +4,8 @@ import { abrirMinijuegoReloj } from './minijuegoReloj.js';
 
 // Dónde duerme cada hermano (son puntos de NODOS en main.js). Cambia aquí si mueves a alguien.
 export const HABITACIONES = {
-  jp: 'cuarto3', danielle: 'cuarto4', blanca: 'bano2',   // segundo piso (arriba solo hay 2 cuartos y un baño)
-  jade: 'cuarto1', glenda: 'cuarto2',                    // primer piso
+  jp: 'cuarto3', danielle: 'cuarto4', blanca: 'cuarto4',
+  jade: 'cuarto2', glenda: 'cuarto1',
 };
 
 // Ajustes de la noche (segundos reales). Aquí se cambia la dificultad de cada uno.

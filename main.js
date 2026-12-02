@@ -14,7 +14,7 @@ const CONFIG = {
     puertasAbiertas: false,   // true = todas las puertas empiezan abiertas
     velocidadViaje: 3.6,      // metros por segundo al caminar entre puntos (más bajo = noche más difícil)
     multiCorrer: 1.5,         // al mantener Shift caminas esta cantidad de veces más rápido
-    velocidadGiro: 5.5,       // radianes por segundo al girar con el mouse en el borde de la pantalla (más alto = gira más rápido)
+    velocidadGiro: 2.5,       // radianes por segundo al girar con el mouse en el borde de la pantalla (más alto = gira más rápido)
     zonaMuertaGiro: 0.6,      // 0.6 = el mouse solo gira en el 20% de cada lado de la pantalla
     pausaEntreEventos: 20,           // segundos de calma entre un evento (J.P., Danielle o Blanca) y el siguiente
 };
@@ -1323,7 +1323,8 @@ const raycaster = new THREE.Raycaster();
 raycaster.far = 12;
 const raton = new THREE.Vector2(0, 0);
 const centroVista = new THREE.Vector2(0, 0);
-const sensibilidadRatonBloqueado = 0.0025;
+const sensibilidadRatonBloqueado = 0.002;   // más bajo = gira más lento
+const MAX_SALTO_RATON = 250;                // el navegador a veces manda saltos enormes; así no se van a la luna
 const angulo = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 const elPausa = document.getElementById('pausa');
@@ -1368,8 +1369,10 @@ function actualizarRaton(e) {
 addEventListener('pointermove', e => {
   if (document.pointerLockElement === canvas) {
     if (estado.fase === 'juego' && !estado.pausado && !estado.minijuego && viaje.destino === null) {
-      jugador.yaw -= e.movementX * sensibilidadRatonBloqueado;
-      raton.y = clamp(raton.y - e.movementY * 2 / innerHeight, -1, 1);
+      const mx = clamp(e.movementX || 0, -MAX_SALTO_RATON, MAX_SALTO_RATON);
+      const my = clamp(e.movementY || 0, -MAX_SALTO_RATON, MAX_SALTO_RATON);
+      jugador.yaw -= mx * sensibilidadRatonBloqueado;
+      raton.y = clamp(raton.y - my * 2 / innerHeight, -1, 1);
     }
     return;
   }
@@ -1378,10 +1381,13 @@ addEventListener('pointermove', e => {
 document.addEventListener('pointerlockchange', () => raton.set(0, 0));
 addEventListener('pointerdown', e => {
   if (e.target.closest('#controlesMovil')) return;
-  actualizarRaton(e);
   if (estado.fase !== 'juego' || estado.pausado) return;
+  if (document.pointerLockElement !== canvas) {
+    actualizarRaton(e);
+    bloquearRaton();   // si el mouse se soltó, un clic lo vuelve a bloquear
+  }
   if (e.button === 0) interactuar();
-  else if (e.button === 2) puertaRapida();                      // clic derecho: abrir o cerrar puerta
+  else if (e.button === 2) puertaRapida();
 });
 addEventListener('pointerup', e => { if (e.pointerType === 'touch') raton.set(0, 0); });
 document.addEventListener('mouseleave', () => raton.set(0, 0));
@@ -1422,11 +1428,9 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyC') puertaRapida();                       // abre o cierra la puerta
   if (e.code === 'Space' && viaje.destino === null && !estado.escondido) {
     const o = objetoMirado();
-    if (o && o.userData.tipo === 'reloj' && enemigos.blanca.puedeApagar(o.userData.id)) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      enemigos.blanca.alClickReloj(o.userData.id, 1);
-      return;
+   if (e.code === 'Space' && viaje.destino === null && !estado.escondido) {
+    const o = objetoMirado();
+    console.log('Espacio:', { mirando: o?.userData?.id ?? o?.userData?.tipo ?? null, suena: enemigos.blanca.reloj, fase: enemigos.blanca.fase });
     }
   }
   if (e.code === 'Space') {                                    // media vuelta rápida
