@@ -15,6 +15,7 @@ const CONFIG = {
     velocidadViaje: 3.6,      // metros por segundo al caminar entre puntos (más bajo = noche más difícil)
     multiCorrer: 1.5,         // al mantener Shift caminas esta cantidad de veces más rápido
     velocidadGiro: 5.5,       // radianes por segundo al girar con el mouse en el borde de la pantalla (más alto = gira más rápido)
+    zonaMuertaGiro: 0.6,      // 0.6 = el mouse solo gira en el 20% de cada lado de la pantalla
     pausaEntreEventos: 20,           // segundos de calma entre un evento (J.P., Danielle o Blanca) y el siguiente
 };
 
