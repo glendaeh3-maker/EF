@@ -91,6 +91,9 @@ export class JP extends Enemigo {
   }
 
   get enCama() { return this.fase === 'dormido'; }
+  get activo() { return this.fase !== 'dormido'; }    // JP
+  get activo() { return this.fase !== 'dormida'; }    // Danielle
+  get activo() { return this.fase !== 'quieta'; }     // Blanca
 
   salir() {
     const e = this.juego.estado;
@@ -110,7 +113,7 @@ export class JP extends Enemigo {
     const A = AJUSTES.jp, e = this.juego.estado;
     if (this.fase === 'dormido') {
       this.temporizador -= dt;
-      if (this.temporizador <= 0) this.salir();
+      if (this.temporizador <= 0 && this.juego.director.puede(this)) this.salir();
       return;
     }
     if (this.mismoLugar() && !e.escondido) { this.atrapa('te encontró.'); return; }
@@ -148,7 +151,7 @@ export class Danielle extends Enemigo {
 
     if (this.fase === 'dormida') {
       this.temporizador -= dt;
-      if (this.temporizador <= 0) {
+      if (this.temporizador <= 0 && this.juego.director.puede(this)) {
         this.fase = 'aviso';
         this.temporizador = A.aviso;
         this.crujido = 0;
@@ -293,7 +296,7 @@ export class Blanca extends Enemigo {
 
     if (this.fase === 'quieta') {
       this.temporizador -= dt;
-      if (this.temporizador <= 0) this.empezar();
+      if (this.temporizador <= 0 && this.juego.director.puede(this)) this.empezar();
       return;
     }
 
