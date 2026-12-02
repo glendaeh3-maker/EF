@@ -86,7 +86,7 @@ luzCasa(6.5, 2.6, -3.5);                                   // cuarto 2
 luzCasa(-6.75, 5.8, -4.5);                                 // cuarto 3
 luzCasa(-2.25, 5.8, -4.5);                                 // cuarto 4
 luzCasa(2, 5.8, -4.5);                                     // baño 2
-luzCasa(6.5, 5.8, -4.5);                                   // trastero
+luzCasa(6.5, 5.8, -4.5, 0xffd9a0, 5, 9);                   // trastero (más tenue)
 
 // Linterna del jugador (se enciende y apaga con F)
 const linterna = new THREE.SpotLight(0xfff2cc, 0, 16, 0.55, 0.5, 1.5);
@@ -134,6 +134,12 @@ const matArmarioBlanco = new THREE.MeshStandardMaterial({ color: 0xd8d2c4, rough
 const matAlmohada = new THREE.MeshStandardMaterial({ color: 0xe8e2da, roughness: 1 });
 const matAzulPared = new THREE.MeshStandardMaterial({ color: 0x4a78b5, roughness: 1 });
 const matCoral = new THREE.MeshStandardMaterial({ color: 0xe27a66, roughness: 1 });
+const matCrema = new THREE.MeshStandardMaterial({ color: 0xe9e0c8, roughness: 1 });
+const matCelesteJade = new THREE.MeshStandardMaterial({ color: 0xa8c0e8, roughness: 1 });
+const matEscritorioBlanco = new THREE.MeshStandardMaterial({ color: 0xe6e1d8, roughness: 0.8 });
+const matPisoJade = new THREE.MeshStandardMaterial({ color: 0xb8946a, roughness: 0.9 });
+const matAlfombraClara = new THREE.MeshStandardMaterial({ color: 0xefe8d8, roughness: 1 });
+const matPantallaTele = new THREE.MeshBasicMaterial({ color: 0x2a6bff });
 
 function caja(w, h, d, cx, cy, cz, mat) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -402,7 +408,7 @@ for (let i = 0; i < N_ESC; i++) {
 
 // Muros exteriores (ambos pisos)
 [0, 1].forEach(p => {
-  muro(-9, -7, 9, -7, p, [], p === 1 ? [-0.95] : []);   // ventana del cuarto 4 (solo arriba)
+  muro(-9, -7, 9, -7, p, [], p === 1 ? [-0.95] : [5.2]);   // ventana del cuarto 4 (solo arriba)
   muro(-9, 7, 9, 7, p, [], p === 0 ? [-6.5, 3.2, 6.5] : [-6.5, -3.2, 0, 3.2, 6.5]);   // fachada: mismas ventanas que se ven desde afuera
   muro(-9, -7, -9, 7, p);
   muro(9, -7, 9, 7, p);
@@ -522,8 +528,67 @@ interior.add(cesto);
 bloqueaPiso(0, -5.6, -5.3, -6.7, -6.4);
 
 // Cuarto 1 y cuarto 2 (PB) 
-mueble(2.0, 0.5, 1.0, 7.5, -5.5, 0, matTela);          // cama
-armario(5.0, 0);
+
+// ===== Cuarto 2 (Jade), abajo =====
+// Escritorio blanco en L bajo la ventana
+caja(1.9, 0.05, 0.6, 5.05, 0.75, -6.6, matEscritorioBlanco);        // tablero norte
+caja(0.6, 0.05, 1.5, 4.4, 0.75, -5.55, matEscritorioBlanco);        // tablero oeste
+[[5.95, -6.85], [5.95, -6.35], [4.15, -6.85], [4.15, -4.85], [4.65, -4.85]]
+  .forEach(([x, z]) => caja(0.05, 0.75, 0.05, x, 0.375, z, matEscritorioBlanco));   // patas
+bloqueaPiso(0, 4.1, 6.0, -6.9, -6.3);
+bloqueaPiso(0, 4.1, 4.7, -6.3, -4.8);
+caja(0.45, 0.03, 0.3, 5.2, 0.79, -6.5, matMetal);                   // laptop (base)
+caja(0.45, 0.3, 0.02, 5.2, 0.95, -6.65, matPantallaTele);           // laptop (pantalla)
+caja(0.03, 0.35, 0.03, 5.8, 0.97, -6.7, matMetal);                  // lámpara de escritorio
+caja(0.22, 0.12, 0.22, 5.8, 1.2, -6.7, matPantalla);
+silla(5.0, -5.7, -1);                                               // silla del escritorio
+
+mueble(1.4, 2.2, 0.7, 6.8, -6.55, 0, matArmarioBlanco);             // closet decorativo
+
+// Cama celeste contra la pared este, con peluche
+mueble(1.0, 0.45, 2.0, 8.35, -5.85, 0, matCelesteJade);
+caja(0.8, 0.1, 0.4, 8.35, 0.5, -6.5, matAlmohada);                  // almohada
+caja(1.0, 0.06, 1.1, 8.35, 0.48, -5.2, matCrema);                   // manta
+caja(0.18, 0.22, 0.15, 8.1, 0.56, -5.85, matAlmohada);              // peluche: cuerpo
+caja(0.15, 0.15, 0.15, 8.1, 0.75, -5.85, matAlmohada);              // peluche: cabeza
+[8.05, 8.15].forEach(x => caja(0.04, 0.16, 0.04, x, 0.91, -5.85, matAlmohada));   // orejas
+
+// Sillón crema en la pared este, con cojín
+mueble(0.9, 0.45, 1.4, 8.4, -2.6, 0, matCrema);                     // asiento
+caja(0.25, 0.55, 1.4, 8.725, 0.72, -2.6, matCrema);                 // respaldo
+[-3.2, -2.0].forEach(z => caja(0.9, 0.3, 0.2, 8.4, 0.6, z, matCrema));   // brazos
+caja(0.12, 0.3, 0.3, 8.52, 0.62, -2.6, matCelesteJade);             // cojín
+
+// Alfombra con cuadritos azules, puf y revista
+caja(2.0, 0.02, 2.6, 6.2, 0.03, -4.3, matAlfombraClara);
+for (let i = 0; i < 4; i++) for (let j = 0; j < 5; j++)
+  if ((i + j) % 2 === 0) caja(0.28, 0.01, 0.28, 5.45 + i * 0.5, 0.045, -5.4 + j * 0.5, matCelesteJade);
+mueble(0.5, 0.4, 0.5, 7.4, -3.7, 0, matCelesteJade);                // puf
+caja(0.3, 0.03, 0.22, 7.4, 0.415, -3.7, matCrema);                  // revista
+
+// Estantería alta en la pared oeste, con libros
+mueble(0.4, 2.0, 2.0, 4.3, -3.4, 0, matMadera);
+[0.55, 1.05, 1.55].forEach(y => {
+  caja(0.2, 0.04, 2.0, 4.52, y, -3.4, matMadera);                   // tabla
+  for (let z = -4.3; z < -2.5; z += 0.22) {
+    const h = 0.25 + Math.random() * 0.15;
+    caja(0.16, h, 0.14, 4.52, y + 0.02 + h / 2, z, matsLibros[Math.floor(Math.random() * matsLibros.length)]);
+  }
+});
+planta(8.5, -0.7);
+
+// Paredes crema (dejando libres la ventana y la puerta) y piso de madera
+pintarZ(-6.9, -0.1, 4.115, 0, ALTO_MURO, matCrema);                 // oeste
+pintarZ(-6.9, -0.1, 8.885, 0, ALTO_MURO, matCrema);                 // este
+pintarX(4.1, 4.6, -6.885, 0, ALTO_MURO, matCrema);                  // norte, izquierda de la ventana
+pintarX(5.8, 8.9, -6.885, 0, ALTO_MURO, matCrema);                  // norte, derecha de la ventana
+pintarX(4.6, 5.8, -6.885, 0, 1.1, matCrema);                        // norte, bajo la ventana
+pintarX(4.6, 5.8, -6.885, 2.5, ALTO_MURO, matCrema);                // norte, sobre la ventana
+pintarX(4.1, 4.9, -0.115, 0, ALTO_MURO, matCrema);                  // sur, izquierda de la puerta
+pintarX(6.1, 8.9, -0.115, 0, ALTO_MURO, matCrema);                  // sur, derecha de la puerta
+pintarX(4.9, 6.1, -0.115, ALTO_PUERTA, ALTO_MURO, matCrema);        // sur, sobre la puerta
+caja(4.8, 0.02, 6.8, 6.5, 0.01, -3.5, matPisoJade);                 // piso
+
 // ===== Cuarto 1 (Glenda y el jefe), abajo =====
 const matCamaGlenda = new THREE.MeshStandardMaterial({ color: 0xd9b8a8, roughness: 1 });
 const matCabecera = new THREE.MeshStandardMaterial({ color: 0x1a1a1f, roughness: 0.8 });
@@ -531,7 +596,6 @@ const matColcha = new THREE.MeshStandardMaterial({ color: 0xd6a6a0, roughness: 1
 const matCortinaAmarilla = new THREE.MeshStandardMaterial({ color: 0xe6cf7a, roughness: 1 });
 const matAlfombraRosa = new THREE.MeshStandardMaterial({ color: 0xe0b8b0, roughness: 1 });
 const matTele = new THREE.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.4 });
-const matPantallaTele = new THREE.MeshBasicMaterial({ color: 0x2a6bff });
 
 // Dos camas separadas, con la cabecera contra la pared este
 // Cama de Glenda (norte)
@@ -674,6 +738,95 @@ const cesto2 = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.11, 0.3, 8), ma
 cesto2.position.set(0.35, yb + 0.15, -5.6);
 interior.add(cesto2);
 bloqueaPiso(1, 0.2, 0.5, -5.75, -5.45);
+
+// ===== Almacén / trastero (arriba): la zona del descanso, x 4..9, z -7..-2 =====
+const matBlancoEstante = new THREE.MeshStandardMaterial({ color: 0x9a948a, roughness: 0.8 });
+const matPisoAlmacen = new THREE.MeshStandardMaterial({ color: 0x8c8a86, roughness: 0.9 });
+const matCanasta = new THREE.MeshStandardMaterial({ color: 0xb08a5a, roughness: 1 });
+const matFrasco = new THREE.MeshStandardMaterial({ color: 0xc8d0d0, roughness: 0.3, transparent: true, opacity: 0.75 });
+const matPino = new THREE.MeshStandardMaterial({ color: 0x2d6a35, roughness: 1 });
+const matsCajas = [0x9a7a52, 0x8a6a45, 0x8a1c1c, 0x1f4a2a, 0xb08a3a]    // cartón, rojo y verde de Navidad, dorado
+  .map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 1 }));
+
+// Estantería blanca con tablas, divisiones y cosas encima. eje 'z' = pegada a pared este/oeste, 'x' = pared norte/sur
+function estanteria(cx, cz, largo, fondo, eje, piso = 1) {
+  const y0 = piso * ALTO_PISO;
+  const w = eje === 'x' ? largo : fondo;     // medida en x
+  const d = eje === 'x' ? fondo : largo;     // medida en z
+  const alturas = [0.1, 0.6, 1.1, 1.6, 2.1];
+  alturas.forEach(y => caja(w, 0.04, d, cx, y0 + y, cz, matBlancoEstante));      // tablas
+
+  const n = Math.max(2, Math.round(largo / 1.3) + 1);                           // divisiones verticales
+  for (let i = 0; i < n; i++) {
+    const t = -largo / 2 + 0.02 + (largo - 0.04) * i / (n - 1);
+    if (eje === 'x') caja(0.04, 2.1, fondo, cx + t, y0 + 1.1, cz, matBlancoEstante);
+    else caja(fondo, 2.1, 0.04, cx, y0 + 1.1, cz + t, matBlancoEstante);
+  }
+  bloqueaPiso(piso, cx - w / 2, cx + w / 2, cz - d / 2, cz + d / 2);
+
+  // Cosas en cada repisa (cajas, canastas y frascos de tamaños al azar)
+  alturas.slice(0, 4).forEach(y => {
+    let p = -largo / 2 + 0.08;
+    while (p < largo / 2 - 0.3) {
+      const ancho = 0.22 + Math.random() * 0.2;
+      const r = Math.random();
+      if (r < 0.85) {
+        const h = 0.2 + Math.random() * 0.2;
+        const px = eje === 'x' ? cx + p + ancho / 2 : cx;
+        const pz = eje === 'x' ? cz : cz + p + ancho / 2;
+        const py = y0 + y + 0.02 + h / 2;
+        if (r < 0.25) {                                                          // frasco
+          const f = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, h, 8), matFrasco);
+          f.position.set(px, py, pz);
+          interior.add(f);
+        } else {                                                                 // canasta o caja
+          const mat = r < 0.5 ? matCanasta : matsCajas[Math.floor(Math.random() * matsCajas.length)];
+          const medidas = eje === 'x' ? [ancho, h, fondo - 0.12] : [fondo - 0.12, h, ancho];
+          caja(...medidas, px, py, pz, mat);
+        }
+      }
+      p += ancho + 0.06;
+    }
+  });
+}
+
+// Arbolito de Navidad guardado en la esquina
+function arbolNavidad(x, z, piso = 1) {
+  const y0 = piso * ALTO_PISO;
+  const tronco = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.3, 6), matMadera);
+  tronco.position.set(x, y0 + 0.15, z);
+  interior.add(tronco);
+  [[0.45, 0.9, 0.7], [0.35, 0.8, 1.3], [0.25, 0.7, 1.8]].forEach(([r, h, y]) => {   // [radio, alto, altura]
+    const cono = new THREE.Mesh(new THREE.ConeGeometry(r, h, 8), matPino);
+    cono.position.set(x, y0 + y, z);
+    interior.add(cono);
+  });
+  const colores = [0xd02020, 0xe0b030, 0x3060d0];
+  for (let i = 0; i < 9; i++) {                                                      // bolitas
+    const a = i * 0.9, rad = 0.4 - i * 0.035;
+    const bola = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 5), new THREE.MeshBasicMaterial({ color: colores[i % 3] }));
+    bola.position.set(x + Math.cos(a) * rad, y0 + 0.6 + i * 0.17, z + Math.sin(a) * rad);
+    interior.add(bola);
+  }
+  const estrella = new THREE.Mesh(new THREE.OctahedronGeometry(0.08), new THREE.MeshBasicMaterial({ color: 0xffd84a }));
+  estrella.position.set(x, y0 + 2.2, z);
+  interior.add(estrella);
+  bloqueaPiso(piso, x - 0.4, x + 0.4, z - 0.4, z + 0.4);
+}
+
+// Estanterías en L (oeste y norte), como en la foto
+estanteria(4.35, -4.95, 3.9, 0.5, 'z');                                       // pared oeste
+estanteria(6.3, -6.7, 3.4, 0.4, 'x');                                         // pared norte
+
+// Árbol, cajas apiladas y corona en la pared este
+arbolNavidad(8.45, -6.4);
+mueble(0.7, 0.5, 0.6, 8.5, -4.9, 1, matsCajas[0]);                            // caja grande
+caja(0.5, 0.35, 0.45, 8.5, p0 + 0.675, -4.9, matsCajas[2]);                   // caja roja encima
+const corona = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.07, 6, 14), matPino);
+corona.rotation.y = Math.PI / 2;
+corona.position.set(8.84, p0 + 1.9, -3.4);
+interior.add(corona);
+caja(0.05, 0.12, 0.22, 8.82, p0 + 1.62, -3.4, matsCajas[2]);                  // moño rojo
 
 // Sala de estar (arriba)
 const ya = ALTO_PISO;                                              // altura del piso de arriba
@@ -852,11 +1005,11 @@ Object.keys(DATOS_CUERPOS).forEach(id => { cuerpos[id] = crearCuerpo(DATOS_CUERP
 
 // Dónde duerme cada quien (x, z, piso, yaw = hacia dónde queda la cabeza, alto = altura de la cama)
 const CAMAS = {
-  cuarto1: { x: 0.5,  z: -5.5, piso: 0, yaw: Math.PI / 2, alto: 0.5 },
-  cuarto2: { x: 7.5,  z: -5.5, piso: 0, yaw: Math.PI / 2, alto: 0.5 },
-  cuarto3: { x: -7.5, z: -5.5, piso: 1, yaw: Math.PI / 2, alto: 0.5 },
-  cuarto4: { x: -3.0, z: -5.5, piso: 1, yaw: Math.PI / 2, alto: 0.5 },
-  bano2:   { x: 3.5,  z: -6.0, piso: 1, yaw: 0,           alto: 0.4 },   // Blanca duerme en la bañera (provisional)
+  glenda:   { x: 2.8,  z: -5.6,  piso: 0, yaw: -Math.PI / 2, alto: 0.55 },   // cuarto 1, cama norte, cabeza al este
+  jade:     { x: 8.35, z: -5.85, piso: 0, yaw: 0,            alto: 0.52 },   // cuarto 2, cama celeste
+  jp:       { x: -8.0, z: -5.2,  piso: 1, yaw: 0,            alto: 0.46 },   // cuarto 3, cama azul
+  danielle: { x: -3.9, z: -4.95, piso: 1, yaw: 0,            alto: 0.46 },   // cuarto 4, litera de abajo
+  blanca:   { x: -3.9, z: -4.95, piso: 1, yaw: 0,            alto: 1.43 },   // cuarto 4, litera de arriba
 };
 
 const restante = (c, pts) => pts.reduce((suma, p, i) => {                  // metros que le faltan por recorrer
@@ -868,7 +1021,7 @@ let tCuerpos = 0;
 function actualizarCuerpos(dt) {
   tCuerpos += dt;
   enemigos.lista.forEach(e => {
-    const c = cuerpos[e.id], cama = CAMAS[e.habitacion];
+    const c = cuerpos[e.id], cama = CAMAS[e.id];
 
     if (!c.listo) {                                    // primera vez: cada uno empieza en su cama
       c.listo = true;
