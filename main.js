@@ -132,6 +132,8 @@ const matsLibros = [0x5a1a1a, 0x1a3a5a, 0x3a4a2a, 0x6a5a2a, 0x2a2a2a]
   
 const matArmarioBlanco = new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.8 });
 const matAlmohada = new THREE.MeshStandardMaterial({ color: 0xe8e2da, roughness: 1 });
+const matAzulPared = new THREE.MeshStandardMaterial({ color: 0x4a78b5, roughness: 1 });
+const matCoral = new THREE.MeshStandardMaterial({ color: 0xe27a66, roughness: 1 });
 
 function caja(w, h, d, cx, cy, cz, mat) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -348,6 +350,27 @@ function cuadro(x, y, z, ancho, alto, enPared) {
   caja(...lienzo, x, y, z, matCuadroInt);
 }
 
+const cargadorTex = new THREE.TextureLoader();
+function cuadroImagen(x, y, z, ancho, alto, rotY, ruta) {
+  const tex = cargadorTex.load(ruta + '.png');
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.NearestFilter;   // mantiene el estilo pixelado
+
+  const grupo = new THREE.Group();
+  grupo.position.set(x, y, z);
+  grupo.rotation.y = rotY;
+
+  const marco = new THREE.Mesh(new THREE.BoxGeometry(ancho, alto, 0.04), matCuadro);
+  const foto = new THREE.Mesh(
+    new THREE.PlaneGeometry(ancho - 0.15, alto - 0.15),
+    new THREE.MeshStandardMaterial({ map: tex, roughness: 1 })
+  );
+  foto.position.z = 0.025;   // un poquito adelante del marco para que no parpadee
+  grupo.add(marco, foto);
+  interior.add(grupo);
+  return grupo;
+}
+
 function pintarX(x0, x1, z, y0, y1, mat) { caja(x1 - x0, y1 - y0, 0.03, (x0 + x1) / 2, (y0 + y1) / 2, z, mat); }   // pared norte/sur
 function pintarZ(z0, z1, x, y0, y1, mat) { caja(0.03, y1 - y0, z1 - z0, x, (y0 + y1) / 2, (z0 + z1) / 2, mat); }   // pared este/oeste
 
@@ -533,6 +556,18 @@ mueble(0.4, 0.35, 0.4, -0.7, -5.4, 0, matMadera);                     // mesita 
 mueble(1.4, 2.2, 0.7, 0.5, -6.55, 0, matArmarioBlanco);               // closet decorativo
 caja(2.2, 0.02, 3.2, 1.6, 0.01, -3.8, matAlfombraRosa);               // alfombra
 
+// Paredes coral
+pintarZ(-6.9, -0.1, -0.885, 0, ALTO_MURO, matCoral);             // oeste
+pintarZ(-6.9, -0.1, 3.885, 0, ALTO_MURO, matCoral);              // este
+pintarX(-0.9, 3.9, -6.885, 0, ALTO_MURO, matCoral);              // norte
+pintarX(-0.9, 0.9, -0.115, 0, ALTO_MURO, matCoral);              // sur, izquierda de la puerta
+pintarX(2.1, 3.9, -0.115, 0, ALTO_MURO, matCoral);               // sur, derecha de la puerta
+pintarX(0.9, 2.1, -0.115, ALTO_PUERTA, ALTO_MURO, matCoral);     // sur, sobre la puerta
+  
+// Cuadros con fotos de la familia (sobre las camas y en la pared norte)
+cuadroImagen(3.84, 1.9, -5.6, 1.0, 0.7, -Math.PI / 2, './cuadros/foto3Pixelart-convertido-a-pequeño');   // sobre la cama de Glenda
+cuadroImagen(3.84, 1.9, -3.6, 1.0, 0.7, -Math.PI / 2, './cuadros/foto4Pixelart-convertido-a-pequeño');    // sobre la cama del jefe              // pared norte
+
 // ===== Cuarto 3 (JP) y cuarto 4 (Daniel y Blanca), arriba =====
 const p0 = ALTO_PISO, p1 = ALTO_PISO + ALTO_MURO;
 
@@ -549,6 +584,14 @@ caja(0.7, 0.1, 0.4, -8.0, p0 + 0.5, -5.9, matAlmohada);              // almohada
 armario(-5.4, 1);                                                     // armario (escondite)
 mueble(1.2, 0.75, 0.55, -6.7, -6.6, 1, matMadera);                   // escritorio sencillo
 silla(-6.7, -5.9, -1, 1);   // silla de JP, frente a su escritorio
+
+// Paredes azules del cuarto 3 (dejando libre la puerta)
+pintarZ(-6.9, -2.1, -8.885, p0, p1, matAzulPared);               // oeste
+pintarZ(-6.9, -2.1, -4.615, p0, p1, matAzulPared);               // este
+pintarX(-8.9, -4.6, -6.885, p0, p1, matAzulPared);               // norte
+pintarX(-8.9, -7.35, -2.115, p0, p1, matAzulPared);              // sur, izquierda de la puerta
+pintarX(-6.15, -4.6, -2.115, p0, p1, matAzulPared);              // sur, derecha de la puerta
+pintarX(-7.35, -6.15, -2.115, p0 + 2.4, p1, matAzulPared);       // sur, sobre la puerta
 
 // --- Cuarto 4 (Daniel y Blanca): litera, closet blanco, escritorio y ventana ---
 // Litera pegada a la pared oeste
@@ -581,6 +624,10 @@ pintarX(-4.4, -2.85, -2.115, p0, p1, matSalvia);             // sur, izquierda d
 pintarX(-1.65, -0.1, -2.115, p0, p1, matSalvia);             // sur, derecha de la puerta
 pintarX(-2.85, -1.65, -2.115, p0 + 2.4, p1, matSalvia);      // sur, sobre la puerta
 caja(4.3, 0.02, 4.8, -2.25, p0 + 0.01, -4.5, matPisoClaro);  // piso
+
+// Cuadros en las paredes del cuarto 4 (Daniel y Blanca)
+cuadroImagen(-0.16, p0 + 1.8, -4.4, 1.2, 0.8, -Math.PI / 2, './cuadros/foto1Pixelart-convertido-a-pequeño');   // pared este
+cuadroImagen(-4.34, p0 + 2.2, -5.0, 0.9, 0.6, Math.PI / 2, './cuadros/foto2Pixelart-convertido-a-pequeño');    // pared oeste, sobre la litera
 
 // Baño 2 y trastero (arriba)
 const yb = ALTO_PISO;
