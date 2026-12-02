@@ -1321,6 +1321,7 @@ ajustarVista();
 const raycaster = new THREE.Raycaster();
 raycaster.far = 12;
 const raton = new THREE.Vector2(0, 0);
+const centroVista = new THREE.Vector2(0, 0);
 const angulo = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 const elPausa = document.getElementById('pausa');
@@ -1383,7 +1384,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyF') estado.linterna = !estado.linterna;
   if (e.code === 'KeyC') puertaRapida();                       // abre o cierra la puerta
   if (e.code === 'Space' && viaje.destino === null && !estado.escondido) {
-    const o = objetoMirado(new THREE.Vector2(0, 0));
+    const o = objetoMirado();
     if (o && o.userData.tipo === 'reloj' && enemigos.blanca.puedeApagar(o.userData.id)) {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -1614,8 +1615,8 @@ function aviso(texto) {
 
 const DISTANCIA_MAX = { nodo: 12, puerta: 5, generador: 3.5, escondite: 6, info: 5, reloj: 9 };
 
-function objetoMirado(posicion = raton) {
-  raycaster.setFromCamera(posicion, camera);
+function objetoMirado() {
+  raycaster.setFromCamera(centroVista, camera);
   const hit = raycaster.intersectObjects(interior.children, true)[0];
   if (!hit) return null;
   let o = hit.object;
