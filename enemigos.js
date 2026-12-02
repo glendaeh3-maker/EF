@@ -247,6 +247,7 @@ export class Blanca extends Enemigo {
     this.timbre = 0;
     this.t = 0;
     this.cierre = null;
+    this.fallos = 0;
   }
 
   get enCama() { return this.fase === 'quieta' || this.fase === 'sonando'; }
@@ -258,6 +259,7 @@ export class Blanca extends Enemigo {
     this.fase = 'sonando';
     this.paciencia = this.pacienciaMaxima = AJUSTES.blanca.paciencia;
     this.timbre = 0;
+    this.fallos = 0;
     if (AJUSTES.avisos) this.juego.aviso('Un reloj empezó a sonar...');
   }
 
@@ -278,8 +280,17 @@ export class Blanca extends Enemigo {
     e.movimientos++;
     this.cierre = abrirMinijuegoReloj({
       texto: () => `Paciencia de Blanca: ${Math.max(0, Math.ceil(this.paciencia))} s`,
-      alGanar: () => { this.cierre = null; e.minijuego = false; this.apagar(); },
-      alFallar: () => { this.paciencia -= AJUSTES.blanca.penalizacion; sonidos.golpe(); },
+      alGanar: () => {
+        this.cierre = null;
+        e.minijuego = false;
+        this.juego.registrarLogro('reloj-apagado', {
+          reloj: id,
+          fallos: this.fallos,
+          paciencia: this.paciencia,
+        });
+        this.apagar();
+      },
+      alFallar: () => { this.fallos++; this.paciencia -= AJUSTES.blanca.penalizacion; sonidos.golpe(); },
       alCancelar: () => { this.cierre = null; e.minijuego = false; },
     });
     return true;

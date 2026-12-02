@@ -40,6 +40,11 @@
   #aviso { position:fixed; left:50%; top:12%; transform:translateX(-50%); max-width:80%; text-align:center;
            font-size:26px; color:#f2ece0; background:rgba(0,0,0,.6); padding:6px 16px; opacity:0;
            transition:opacity .4s; pointer-events:none; z-index:3; }
+  #notificacionLogro { position:fixed; z-index:12; top:18px; left:50%; transform:translateX(-50%);
+                       max-width:90vw; padding:10px 16px; border:2px solid #d8d2c4;
+                       color:#f2ece0; background:rgba(30,0,0,.94); text-align:center;
+                       font-size:24px; opacity:0; pointer-events:none; transition:opacity .3s; }
+  #notificacionLogro.visible { opacity:1; }
   #escondido { position:fixed; inset:0; z-index:4; pointer-events:none;
                background:repeating-linear-gradient(90deg, rgba(0,0,0,.97) 0 70px, rgba(0,0,0,.3) 70px 82px); }
   #pausa, #fin { position:fixed; inset:0; z-index:9; display:flex; flex-direction:column; align-items:center;
@@ -117,6 +122,23 @@
     #menu .btn { font-size:22px; }
   }
 
+    #panelLogros { position:fixed; z-index:11; inset:0; display:flex; flex-direction:column; align-items:center;
+                   justify-content:center; gap:16px; padding:24px; box-sizing:border-box; text-align:center;
+                   background:rgba(0,0,0,.94); color:#d8d2c4; }
+    #panelLogros.oculto { display:none; }
+    #panelLogros h2 { margin:0; font-weight:400; font-size:36px; letter-spacing:.3em; color:#d33; }
+    #panelLogros h2 span { color:#d8d2c4; font-size:24px; letter-spacing:.1em; }
+    .lista-logros { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px;
+                    width:min(820px, 94vw); max-height:65vh; overflow-y:auto; text-align:left; }
+    .logro { padding:10px 12px; border:1px solid rgba(216,210,196,.3); background:rgba(30,25,25,.75); }
+    .logro strong { display:block; margin-bottom:4px; color:#e7d8b8; font-size:22px; font-weight:400; }
+    .logro p { margin:0; font-size:18px; line-height:1.15; opacity:.8; }
+    .logro.bloqueado { opacity:.5; }
+    @media (max-aspect-ratio: 1/1) {
+      .lista-logros { grid-template-columns:1fr; max-height:58vh; }
+      #panelLogros h2 { font-size:28px; }
+    }
+
   /* Guia de juego para los que recien entran al juego*/
   #comoJugar { position:fixed; z-index:10; inset:0; display:flex; flex-direction:column; align-items:center;
                justify-content:center; gap:16px; padding:24px; text-align:center;
@@ -163,12 +185,17 @@
     <button class="btn" id="btnContinuar" hidden>CONTINUAR</button>
   </div>
   <button class="btn" id="btnComo">CÓMO JUGAR</button>
-  <!-- Aqui iremos guardando los logros mas importantes de cada jugador, cuando los tengamos listos :D -->
-  <button class="btn" id="btnLogros" disabled>LOGROS 🔒</button>
+  <button class="btn" id="btnLogros">LOGROS 0/18</button>
   <!-- Aqui pondremos los extras para descubrir mas cosas de la casa y sus habitantes -->
   <button class="btn" id="btnExtras" disabled>EXTRAS 🔒</button>
-  <div class="nota">Logros y extras: próximamente</div>
+  <div class="nota">Los logros se guardan en este dispositivo · Extras próximamente</div>
 </div>
+
+<section id="panelLogros" class="oculto" aria-labelledby="tituloLogros">
+  <h2 id="tituloLogros">LOGROS <span id="contadorLogros">0/18</span></h2>
+  <div id="listaLogros" class="lista-logros"></div>
+  <button class="btn" id="btnCerrarLogros">VOLVER</button>
+</section>
 
 <!-- Aqui podemos ver la guia de juego, que nos explica como jugar y sobrevivir en el juego -->
 <div id="comoJugar" class="oculto">
@@ -250,6 +277,7 @@ Si escuchas que el reloj de la casa comienza a sonar, apágalo cuanto antes: su 
   <div id="prompt"></div>
 </div>
 <div id="aviso"></div>
+<div id="notificacionLogro" aria-live="polite"></div>
 <div id="escondido" class="oculto"></div>
 <div id="controlesMovil" class="oculto">
   <div class="grupo">
