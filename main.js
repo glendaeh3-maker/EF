@@ -1283,6 +1283,7 @@ const raton = new THREE.Vector2(0, 0);
 const angulo = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 const elPausa = document.getElementById('pausa');
+const controlesMovil = document.getElementById('controlesMovil');
 function ponerPausa(si) {
   estado.pausado = si;
   elPausa.classList.toggle('oculto', !si);
@@ -1292,8 +1293,11 @@ function ponerPausa(si) {
 function actualizarRaton(e) {
   raton.set((e.clientX / innerWidth) * 2 - 1, -((e.clientY / innerHeight) * 2 - 1));
 }
-addEventListener('pointermove', actualizarRaton);
+addEventListener('pointermove', e => {
+  if (!e.target.closest('#controlesMovil')) actualizarRaton(e);
+});
 addEventListener('pointerdown', e => {
+  if (e.target.closest('#controlesMovil')) return;
   actualizarRaton(e);
   if (estado.fase !== 'juego' || estado.pausado) return;
   if (e.button === 0) interactuar();
@@ -1303,6 +1307,28 @@ addEventListener('pointerup', e => { if (e.pointerType === 'touch') raton.set(0,
 document.addEventListener('mouseleave', () => raton.set(0, 0));
 
 const teclas = {};
+function sostenerGiro(id, tecla) {
+  const boton = document.getElementById(id);
+  boton.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    if (estado.fase === 'juego' && !estado.pausado) teclas[tecla] = true;
+    boton.setPointerCapture(e.pointerId);
+  });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(tipo => {
+    boton.addEventListener(tipo, () => { teclas[tecla] = false; });
+  });
+}
+sostenerGiro('btnGirarIzq', 'ArrowLeft');
+sostenerGiro('btnGirarDer', 'ArrowRight');
+document.getElementById('btnLinternaMovil').addEventListener('click', () => {
+  if (estado.fase === 'juego' && !estado.pausado) estado.linterna = !estado.linterna;
+});
+document.getElementById('btnPuertaMovil').addEventListener('click', () => {
+  if (estado.fase === 'juego' && !estado.pausado) puertaRapida();
+});
+document.getElementById('btnPausaMovil').addEventListener('click', () => {
+  if (estado.fase === 'juego') ponerPausa(!estado.pausado);
+});
 addEventListener('keydown', e => {
   teclas[e.code] = true;
   if (estado.fase !== 'juego' || estado.minijuego) return;
@@ -1654,6 +1680,7 @@ function actualizarJuego(dt) {
 
 function terminar(gano, causa = '', quien = null) {
   localStorage.removeItem(CLAVE_GUARDADO);
+  controlesMovil.classList.add('oculto');
   estado.fase = 'fin';
   enemigos.blanca.cerrarMinijuego();
   elHudJuego.classList.add('oculto');
@@ -1893,6 +1920,7 @@ document.getElementById('btnEntendido').addEventListener('click', () => {
   panelNota.classList.add('oculto');
   estado.fase = 'juego';
   estado.pausado = false;
+  controlesMovil.classList.remove('oculto');
   elHudJuego.classList.remove('oculto');
   mostrarMarcadores();
   guardarPartida();
@@ -2045,6 +2073,7 @@ function cargarPartida() {
   exterior.visible = false;
   menu.classList.add('oculto');
   panelNota.classList.add('oculto');
+  controlesMovil.classList.remove('oculto');
   fade.style.opacity = 0;
   scene.fog = fogJuego;
   scene.background = COLOR_JUEGO;
