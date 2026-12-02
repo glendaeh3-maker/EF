@@ -14,7 +14,7 @@ const CONFIG = {
     puertasAbiertas: false,   // true = todas las puertas empiezan abiertas
     velocidadViaje: 3.6,      // metros por segundo al caminar entre puntos (más bajo = noche más difícil)
     multiCorrer: 1.5,         // al mantener Shift caminas esta cantidad de veces más rápido
-    velocidadGiro: 8,       // radianes por segundo al girar con el mouse en el borde de la pantalla (más alto = gira más rápido)
+    velocidadGiro: 5.5,       // radianes por segundo al girar con el mouse en el borde de la pantalla (más alto = gira más rápido)
     pausaEntreEventos: 20,           // segundos de calma entre un evento (J.P., Danielle o Blanca) y el siguiente
 };
 
@@ -1322,6 +1322,7 @@ const raycaster = new THREE.Raycaster();
 raycaster.far = 12;
 const raton = new THREE.Vector2(0, 0);
 const centroVista = new THREE.Vector2(0, 0);
+const sensibilidadRatonBloqueado = 0.0025;
 const angulo = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 const elPausa = document.getElementById('pausa');
@@ -1330,9 +1331,32 @@ function actualizarCursor() {
   canvas.style.cursor = estado.fase === 'juego' && !estado.pausado ? 'none' : '';
 }
 
+function bloquearRaton() {
+  if (document.pointerLockElement === canvas) return;
+  if (navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches) return;
+  if (!canvas.requestPointerLock) {
+    aviso('Este navegador no permite bloquear el mouse. Puedes seguir jugando con el mouse normal.');
+    return;
+  }
+  try {
+    const solicitud = canvas.requestPointerLock();
+    if (solicitud && typeof solicitud.catch === 'function') {
+      solicitud.catch(error => {
+        console.error('No se pudo bloquear el mouse:', error);
+        aviso('No se pudo bloquear el mouse. Presiona L para volver a intentarlo.');
+      });
+    }
+  } catch (error) {
+    console.error('No se pudo bloquear el mouse:', error);
+    aviso('No se pudo bloquear el mouse. Presiona L para volver a intentarlo.');
+  }
+}
+
 function ponerPausa(si) {
   estado.pausado = si;
   actualizarCursor();
+  if (si && document.pointerLockElement === canvas) document.exitPointerLock();
+  else if (!si && estado.fase === 'juego') bloquearRaton();
   elPausa.classList.toggle('oculto', !si);
   if (si && estado.fase === 'juego') guardarPartida();
 }
@@ -1341,8 +1365,16 @@ function actualizarRaton(e) {
   raton.set((e.clientX / innerWidth) * 2 - 1, -((e.clientY / innerHeight) * 2 - 1));
 }
 addEventListener('pointermove', e => {
+  if (document.pointerLockElement === canvas) {
+    if (estado.fase === 'juego' && !estado.pausado && !estado.minijuego && viaje.destino === null) {
+      jugador.yaw -= e.movementX * sensibilidadRatonBloqueado;
+      raton.y = clamp(raton.y - e.movementY * 2 / innerHeight, -1, 1);
+    }
+    return;
+  }
   if (!e.target.closest('#controlesMovil')) actualizarRaton(e);
 });
+document.addEventListener('pointerlockchange', () => raton.set(0, 0));
 addEventListener('pointerdown', e => {
   if (e.target.closest('#controlesMovil')) return;
   actualizarRaton(e);
@@ -1381,6 +1413,10 @@ addEventListener('keydown', e => {
   if (estado.fase !== 'juego' || estado.minijuego) return;
   if (e.code === 'Escape' || e.code === 'KeyP') ponerPausa(!estado.pausado);
   if (estado.pausado) return;
+  if (e.code === 'KeyL' && !e.repeat) {
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+    else bloquearRaton();
+  }
   if (e.code === 'KeyF') estado.linterna = !estado.linterna;
   if (e.code === 'KeyC') puertaRapida();                       // abre o cierra la puerta
   if (e.code === 'Space' && viaje.destino === null && !estado.escondido) {
@@ -2037,6 +2073,7 @@ document.getElementById('btnEntendido').addEventListener('click', () => {
   estado.fase = 'juego';
   estado.pausado = false;
   actualizarCursor();
+  bloquearRaton();
   controlesMovil.classList.remove('oculto');
   elHudJuego.classList.remove('oculto');
   mostrarMarcadores();
