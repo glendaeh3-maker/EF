@@ -10,7 +10,7 @@ export const LOGROS = [
   { id: 'fuera-de-la-sala', nombre: 'Fuera de la sala', descripcion: 'Evita la sala durante la visita de Danielle y sobrevive.' },
   { id: 'ni-un-movimiento', nombre: 'Ni un movimiento', descripcion: 'Quédate quieto en el cuarto de Jade hasta que vuelva a dormirse.' },
   { id: 'a-tiempo-blanca', nombre: 'A tiempo, Blanca', descripcion: 'Apaga un reloj que esté sonando.' },
-  { id: 'pulso-firme', nombre: 'Pulso firme', descripcion: 'Apaga un reloj sin fallar ningún intento del minijuego.' },
+  { id: 'pulso-firme', nombre: 'Pulso firme', descripcion: 'Apaga un reloj con tres pulsaciones de Espacio.' },
   { id: 'no-la-hagas-esperar', nombre: 'No la hagas esperar', descripcion: 'Apaga el reloj con al menos 30 segundos de paciencia.' },
   { id: 'inspector-nocturno', nombre: 'Inspector nocturno', descripcion: 'Visita los cuartos de los cinco habitantes en una partida.' },
   { id: 'curiosidad-peligrosa', nombre: 'Curiosidad peligrosa', descripcion: 'Examina la puerta principal cerrada.' },

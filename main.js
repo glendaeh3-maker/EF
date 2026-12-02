@@ -1382,6 +1382,15 @@ addEventListener('keydown', e => {
   if (estado.pausado) return;
   if (e.code === 'KeyF') estado.linterna = !estado.linterna;
   if (e.code === 'KeyC') puertaRapida();                       // abre o cierra la puerta
+  if (e.code === 'Space' && viaje.destino === null && !estado.escondido) {
+    const o = objetoMirado(new THREE.Vector2(0, 0));
+    if (o && o.userData.tipo === 'reloj' && enemigos.blanca.puedeApagar(o.userData.id)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      enemigos.blanca.alClickReloj(o.userData.id, 1);
+      return;
+    }
+  }
   if (e.code === 'Space') {                                    // media vuelta rápida
     e.preventDefault();
     if (viaje.destino === null) viaje.yawMeta = jugador.yaw + Math.PI;
@@ -1605,8 +1614,8 @@ function aviso(texto) {
 
 const DISTANCIA_MAX = { nodo: 12, puerta: 5, generador: 3.5, escondite: 6, info: 5, reloj: 9 };
 
-function objetoMirado() {
-  raycaster.setFromCamera(raton, camera);
+function objetoMirado(posicion = raton) {
+  raycaster.setFromCamera(posicion, camera);
   const hit = raycaster.intersectObjects(interior.children, true)[0];
   if (!hit) return null;
   let o = hit.object;
@@ -1703,7 +1712,7 @@ function actualizarPrompt() {
       else if (u.tipo === 'generador') texto = `[Clic] Recargar generador (${Math.round(estado.combustible)}%)`;
       else if (u.tipo === 'puerta') texto = u.d.abierta ? '[Clic] Cerrar puerta' : '[Clic] Abrir puerta';
       else if (u.tipo === 'escondite') texto = '[Clic] Esconderte ' + u.nombre;
-      else if (u.tipo === 'reloj') texto = enemigos.blanca.puedeApagar(u.id) ? '[Clic] Apagar reloj' : '';
+      else if (u.tipo === 'reloj') texto = enemigos.blanca.puedeApagar(u.id) ? '[Clic / Espacio] Apagar reloj' : '';
       else if (u.tipo === 'info') texto = '[Clic] Examinar';
     }
   }
@@ -2130,7 +2139,7 @@ function registrarEventoLogro(evento, datos = {}) {
   if (evento !== 'reloj-apagado' || estado.fase !== 'juego') return;
 
   darLogro('a-tiempo-blanca');
-  if (datos.fallos === 0) darLogro('pulso-firme');
+  darLogro('pulso-firme');
   if (datos.paciencia >= 30) darLogro('no-la-hagas-esperar');
   if (datos.paciencia > 0 && datos.paciencia <= 5) darLogro('al-borde-del-desastre');
   if (!progresoLogros.relojesApagados.includes(datos.reloj)) {

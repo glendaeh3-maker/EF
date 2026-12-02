@@ -1,4 +1,6 @@
-export function abrirMinijuegoReloj({ texto, alGanar, alFallar, alCancelar }) {
+const TOTAL_PRESIONES = 3;
+
+export function abrirMinijuegoReloj({ texto, alGanar, alCancelar, presionesIniciales = 0 }) {
   const overlay = document.createElement('div');
   Object.assign(overlay.style, {
     position: 'fixed',
@@ -22,48 +24,19 @@ export function abrirMinijuegoReloj({ texto, alGanar, alFallar, alCancelar }) {
   title.style.fontSize = '40px';
 
   const instructions = document.createElement('div');
-  instructions.textContent = 'Pulsa ESPACIO cuando el indicador esté en la zona roja.';
+  instructions.textContent = `Pulsa ESPACIO ${TOTAL_PRESIONES} veces para apagar el reloj.`;
 
   const status = document.createElement('div');
-  const track = document.createElement('div');
-  Object.assign(track.style, {
-    position: 'relative',
-    width: 'min(420px, 80vw)',
-    height: '24px',
-    border: '2px solid #d8d2c4',
-    background: '#222',
-  });
-
-  const target = document.createElement('div');
-  Object.assign(target.style, {
-    position: 'absolute',
-    left: '42%',
-    width: '16%',
-    height: '100%',
-    background: '#a22',
-  });
-
-  const marker = document.createElement('div');
-  Object.assign(marker.style, {
-    position: 'absolute',
-    top: '-5px',
-    left: '0%',
-    width: '4px',
-    height: '34px',
-    background: '#fff',
-  });
-  track.append(target, marker);
-
   const closeButton = document.createElement('button');
   closeButton.className = 'btn';
   closeButton.textContent = 'CANCELAR';
 
-  overlay.append(title, instructions, status, track, closeButton);
+  overlay.append(title, instructions, status, closeButton);
   document.body.appendChild(overlay);
 
   let closed = false;
   let animationFrame = 0;
-  let startTime = performance.now();
+  let presiones = Math.min(presionesIniciales, TOTAL_PRESIONES - 1);
 
   function close() {
     if (closed) return;
@@ -87,26 +60,22 @@ export function abrirMinijuegoReloj({ texto, alGanar, alFallar, alCancelar }) {
     }
     if (event.code !== 'Space' || event.repeat) return;
     event.preventDefault();
-    const position = parseFloat(marker.style.left);
-    if (position >= 42 && position <= 58) {
+    presiones++;
+    if (presiones >= TOTAL_PRESIONES) {
       close();
       alGanar();
-    } else {
-      alFallar();
     }
   }
 
-  function animate(now) {
-    if (closed) return;
-    const progress = ((now - startTime) / 1400) % 2;
-    const position = progress <= 1 ? progress * 100 : (2 - progress) * 100;
-    marker.style.left = `${position}%`;
-    status.textContent = texto();
-    animationFrame = requestAnimationFrame(animate);
+  function actualizarEstado() {
+    status.textContent = presiones >= TOTAL_PRESIONES - 1
+      ? `¡Casi lo apagas! ${presiones}/${TOTAL_PRESIONES} · Una pulsación más. ${texto()}`
+      : `Pulsaciones: ${presiones}/${TOTAL_PRESIONES} · ${texto()}`;
+    animationFrame = requestAnimationFrame(actualizarEstado);
   }
 
   closeButton.addEventListener('click', onCancel);
   window.addEventListener('keydown', onKeyDown);
-  animationFrame = requestAnimationFrame(animate);
+  animationFrame = requestAnimationFrame(actualizarEstado);
   return close;
 }

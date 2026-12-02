@@ -16,7 +16,7 @@ export const AJUSTES = {
   danielle: { primeraSalida: 120, descanso: [100, 140], aviso: 7, paso: 3.5, espera: 6 },
   glenda:   { paso: 3.5 },
   jade:     { descanso: [15, 30], despierta: [6, 9], gracia: 1.5 },
-  blanca:   { primerTimbre: 150, descanso: [110, 160], paciencia: 40, penalizacion: 4, paso: 3.5 },
+  blanca:   { primerTimbre: 150, descanso: [110, 160], paciencia: 40, paso: 3.5 },
 };
 
 const azar = ([a, b]) => a + Math.random() * (b - a);
@@ -260,7 +260,7 @@ export class Blanca extends Enemigo {
     this.paciencia = this.pacienciaMaxima = AJUSTES.blanca.paciencia;
     this.timbre = 0;
     this.fallos = 0;
-    if (AJUSTES.avisos) this.juego.aviso('Un reloj empezó a sonar...');
+    if (AJUSTES.avisos) this.juego.aviso('Un reloj empezó a sonar. Apúntalo con la mira y pulsa Espacio.');
   }
 
   apagar() {
@@ -272,14 +272,15 @@ export class Blanca extends Enemigo {
     if (AJUSTES.avisos) this.juego.aviso('Apagaste el reloj.');
   }
 
-  // main.js llama a esto cuando haces clic en un reloj. Devuelve true si estaba sonando.
-  alClickReloj(id) {
+  // main.js llama a esto al interactuar con un reloj. Devuelve true si estaba sonando.
+  alClickReloj(id, presionesIniciales = 0) {
     if (!this.puedeApagar(id) || this.cierre) return false;
     const e = this.juego.estado;
     e.minijuego = true;
     e.movimientos++;
     this.cierre = abrirMinijuegoReloj({
       texto: () => `Paciencia de Blanca: ${Math.max(0, Math.ceil(this.paciencia))} s`,
+      presionesIniciales,
       alGanar: () => {
         this.cierre = null;
         e.minijuego = false;
@@ -290,7 +291,6 @@ export class Blanca extends Enemigo {
         });
         this.apagar();
       },
-      alFallar: () => { this.fallos++; this.paciencia -= AJUSTES.blanca.penalizacion; sonidos.golpe(); },
       alCancelar: () => { this.cierre = null; e.minijuego = false; },
     });
     return true;
