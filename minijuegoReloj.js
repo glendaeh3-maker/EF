@@ -1,7 +1,8 @@
-export function abrirMinijuegoReloj({ texto, alGanar, alFallar, alCancelar }) {
+export function abrirMinijuegoReloj({ texto, alGanar, alFallar = () => {}, alCancelar }) {
   const ZONA_INICIO = 36;       // dónde empieza la zona roja (en %)
   const ZONA_ANCHO = 28;        // qué tan ancha es (más ancha = más fácil)
   const MS_POR_PASADA = 1800;   // cuánto tarda en cruzar la barra (más alto = más lento)
+
   const overlay = document.createElement('div');
   Object.assign(overlay.style, {
     position: 'fixed',
@@ -60,6 +61,7 @@ export function abrirMinijuegoReloj({ texto, alGanar, alFallar, alCancelar }) {
   const closeButton = document.createElement('button');
   closeButton.className = 'btn';
   closeButton.textContent = 'CANCELAR';
+  closeButton.tabIndex = -1;
 
   overlay.append(title, instructions, status, track, closeButton);
   document.body.appendChild(overlay);
@@ -83,6 +85,14 @@ export function abrirMinijuegoReloj({ texto, alGanar, alFallar, alCancelar }) {
   }
 
   function onKeyDown(event) {
+    if (event.code === 'Escape') {
+      event.preventDefault();
+      onCancel();
+      return;
+    }
+    if (event.code !== 'Space' || event.repeat) return;
+    event.preventDefault();
+    const position = parseFloat(marker.style.left);
     if (position >= ZONA_INICIO && position <= ZONA_INICIO + ZONA_ANCHO) {
       close();
       alGanar();
@@ -103,7 +113,6 @@ export function abrirMinijuegoReloj({ texto, alGanar, alFallar, alCancelar }) {
   }
 
   closeButton.addEventListener('click', onCancel);
-  closeButton.tabIndex = -1;
   window.addEventListener('keydown', onKeyDown);
   animationFrame = requestAnimationFrame(animate);
   return close;

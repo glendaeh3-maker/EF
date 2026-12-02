@@ -16,7 +16,7 @@ export const AJUSTES = {
   danielle: { primeraSalida: 120, descanso: [100, 140], aviso: 7, paso: 3.5, espera: 6 },
   glenda:   { paso: 3.5 },
   jade:     { descanso: [15, 30], despierta: [6, 9], gracia: 1.5 },
-  blanca:   { primerTimbre: 150, descanso: [110, 160], paciencia: 40, penalizacion: 4, paso: 3.5 },
+  blanca:   { primerTimbre: 150, descanso: [110, 160], paciencia: 40, paso: 3.5 },
 };
 
 const azar = ([a, b]) => a + Math.random() * (b - a);
@@ -91,6 +91,9 @@ export class JP extends Enemigo {
   }
 
   get enCama() { return this.fase === 'dormido'; }
+  get activo() { return this.fase !== 'dormido'; }    // JP
+  get activo() { return this.fase !== 'dormida'; }    // Danielle
+  get activo() { return this.fase !== 'quieta'; }     // Blanca
 
   salir() {
     const e = this.juego.estado;
@@ -110,7 +113,7 @@ export class JP extends Enemigo {
     const A = AJUSTES.jp, e = this.juego.estado;
     if (this.fase === 'dormido') {
       this.temporizador -= dt;
-      if (this.temporizador <= 0) this.salir();
+      if (this.temporizador <= 0 && this.juego.director.puede(this)) this.salir();
       return;
     }
     if (this.mismoLugar() && !e.escondido) { this.atrapa('te encontró.'); return; }
@@ -148,7 +151,7 @@ export class Danielle extends Enemigo {
 
     if (this.fase === 'dormida') {
       this.temporizador -= dt;
-      if (this.temporizador <= 0) {
+      if (this.temporizador <= 0 && this.juego.director.puede(this)) {
         this.fase = 'aviso';
         this.temporizador = A.aviso;
         this.crujido = 0;
@@ -240,9 +243,11 @@ export class Blanca extends Enemigo {
     this.temporizador = AJUSTES.blanca.primerTimbre;
     this.reloj = null;             // 'sala' o 'arriba'
     this.paciencia = 0;
+    this.pacienciaMaxima = AJUSTES.blanca.paciencia;
     this.timbre = 0;
     this.t = 0;
     this.cierre = null;
+    this.fallos = 0;
   }
 
   get enCama() { return this.fase === 'quieta' || this.fase === 'sonando'; }
@@ -252,9 +257,10 @@ export class Blanca extends Enemigo {
   empezar() {
     this.reloj = elegir(Object.keys(this.juego.relojes));
     this.fase = 'sonando';
-    this.paciencia = AJUSTES.blanca.paciencia;
+    this.paciencia = this.pacienciaMaxima = AJUSTES.blanca.paciencia;
     this.timbre = 0;
-    if (AJUSTES.avisos) this.juego.aviso('Un reloj empezó a sonar...');
+    this.fallos = 0;
+    if (AJUSTES.avisos) this.juego.aviso('Un reloj empezó a sonar. Apúntalo con la mira y pulsa Espacio.');
   }
 
   apagar() {
@@ -266,16 +272,25 @@ export class Blanca extends Enemigo {
     if (AJUSTES.avisos) this.juego.aviso('Apagaste el reloj.');
   }
 
-  // main.js llama a esto cuando haces clic en un reloj. Devuelve true si estaba sonando.
-  alClickReloj(id) {
+  // main.js llama a esto al interactuar con un reloj. Devuelve true si estaba sonando.
+  alClickReloj(id, presionesIniciales = 0) {
     if (!this.puedeApagar(id) || this.cierre) return false;
     const e = this.juego.estado;
     e.minijuego = true;
     e.movimientos++;
     this.cierre = abrirMinijuegoReloj({
       texto: () => `Paciencia de Blanca: ${Math.max(0, Math.ceil(this.paciencia))} s`,
-      alGanar: () => { this.cierre = null; e.minijuego = false; this.apagar(); },
-      alFallar: () => { this.paciencia -= AJUSTES.blanca.penalizacion; sonidos.golpe(); },
+      presionesIniciales,
+      alGanar: () => {
+        this.cierre = null;
+        e.minijuego = false;
+        this.juego.registrarLogro('reloj-apagado', {
+          reloj: id,
+          fallos: this.fallos,
+          paciencia: this.paciencia,
+        });
+        this.apagar();
+      },
       alCancelar: () => { this.cierre = null; e.minijuego = false; },
     });
     return true;
@@ -293,7 +308,7 @@ export class Blanca extends Enemigo {
 
     if (this.fase === 'quieta') {
       this.temporizador -= dt;
-      if (this.temporizador <= 0) this.empezar();
+      if (this.temporizador <= 0 && this.juego.director.puede(this)) this.empezar();
       return;
     }
 
