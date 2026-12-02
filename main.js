@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { crearEnemigos } from './Enemigos.js';
+import { crearEnemigos } from './enemigos.js';
 
 // Aqui lo que hace es definir constantes, como la casa en nuestro menu (que se vea lejos) y que se vea pixeleado
 const OX = 100;    // la casa exterior (menú e introducción) queda lejos de la casa interior (juego)
