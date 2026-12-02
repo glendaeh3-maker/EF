@@ -130,6 +130,8 @@ const matMetal = new THREE.MeshStandardMaterial({ color: 0x2a2c30, roughness: 0.
 const matsLibros = [0x5a1a1a, 0x1a3a5a, 0x3a4a2a, 0x6a5a2a, 0x2a2a2a]
   .map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 1 }));
   
+const matArmarioBlanco = new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.8 });
+const matAlmohada = new THREE.MeshStandardMaterial({ color: 0xe8e2da, roughness: 1 });
 
 function caja(w, h, d, cx, cy, cz, mat) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -497,21 +499,48 @@ interior.add(cesto);
 bloqueaPiso(0, -5.6, -5.3, -6.7, -6.4);
 
 // Cuarto 1 y cuarto 2 (PB) 
-mueble(2.0, 0.5, 1.0, 0.5, -5.5, 0, matTela);          // cama
-armario(3.1, 0);
 mueble(2.0, 0.5, 1.0, 7.5, -5.5, 0, matTela);          // cama
 armario(5.0, 0);
+// ===== Cuarto 1 (Glenda y el jefe), abajo =====
+const matCamaGlenda = new THREE.MeshStandardMaterial({ color: 0xd9b8a8, roughness: 1 });
+const matCabecera = new THREE.MeshStandardMaterial({ color: 0x1a1a1f, roughness: 0.8 });
+const matColcha = new THREE.MeshStandardMaterial({ color: 0xd6a6a0, roughness: 1 });
+const matCortinaAmarilla = new THREE.MeshStandardMaterial({ color: 0xe6cf7a, roughness: 1 });
+const matAlfombraRosa = new THREE.MeshStandardMaterial({ color: 0xe0b8b0, roughness: 1 });
+const matTele = new THREE.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.4 });
+const matPantallaTele = new THREE.MeshBasicMaterial({ color: 0x2a6bff });
+
+// Dos camas separadas, con la cabecera contra la pared este
+// Cama de Glenda (norte)
+mueble(2.0, 0.45, 1.0, 2.8, -5.6, 0, matCamaGlenda);
+caja(0.15, 0.9, 1.0, 3.9, 0.65, -5.6, matCabecera);                 // cabecera
+caja(0.45, 0.1, 0.7, 3.5, 0.5, -5.6, matAlmohada);                  // almohada
+caja(1.5, 0.08, 0.95, 2.5, 0.5, -5.6, matColcha);                   // colcha
+
+// Cama del jefe (sur): vacía, sin almohada marcada
+mueble(2.0, 0.45, 1.0, 2.8, -3.6, 0, matCamaGlenda);
+caja(0.15, 0.9, 1.0, 3.9, 0.65, -3.6, matCabecera);
+caja(1.5, 0.08, 0.95, 2.5, 0.5, -3.6, matColcha);
+caja(0.45, 0.1, 0.7, 3.5, 0.5, -3.6, matAlmohada);   // almohada del jefe
+
+// Tele y gaming en la pared oeste
+mueble(0.4, 0.5, 2.0, -0.7, -4.0, 0, matMadera);                     // mueble de la tele
+caja(0.1, 0.9, 1.5, -0.7, 0.95, -4.0, matTele);                       // tele
+caja(0.05, 0.75, 1.3, -0.65, 0.95, -4.0, matPantallaTele);            // pantalla azul
+mueble(0.4, 0.35, 0.4, -0.7, -5.4, 0, matMadera);                     // mesita con la consola
+
+// Closet sin escondite y alfombra rosa
+mueble(1.4, 2.2, 0.7, 0.5, -6.55, 0, matArmarioBlanco);               // closet decorativo
+caja(2.2, 0.02, 3.2, 1.6, 0.01, -3.8, matAlfombraRosa);               // alfombra
 
 // ===== Cuarto 3 (JP) y cuarto 4 (Daniel y Blanca), arriba =====
 const p0 = ALTO_PISO, p1 = ALTO_PISO + ALTO_MURO;
 
 // Materiales (tienen que ir antes de usarse)
-const matArmarioBlanco = new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.8 });
 const matEscritorio = new THREE.MeshStandardMaterial({ color: 0xb89a74, roughness: 0.9 });
 const matSalvia = new THREE.MeshStandardMaterial({ color: 0x8fa58f, roughness: 1 });
 const matPisoClaro = new THREE.MeshStandardMaterial({ color: 0xa88458, roughness: 0.9 });
 const matCamaRosa = new THREE.MeshStandardMaterial({ color: 0xd9a79a, roughness: 1 });
-const matAlmohada = new THREE.MeshStandardMaterial({ color: 0xe8e2da, roughness: 1 });
 const matCamaAzul = new THREE.MeshStandardMaterial({ color: 0x2f4a7a, roughness: 1 });
 
 // --- Cuarto 3 (JP): simple, una cama, un escritorio y un armario ---
