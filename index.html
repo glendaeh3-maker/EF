@@ -14,9 +14,25 @@
 
       /* Este sera el hud del juego*/
   #hudJuego.oculto, #escondido.oculto, #pausa.oculto, #fin.oculto { display:none; }
-  #hudGen { position:fixed; top:14px; right:18px; font-size:26px; color:#9fe0a8; text-shadow:0 0 6px #000;
-            pointer-events:none; z-index:3; }
+  #hudSuperior { position:fixed; top:12px; left:16px; right:16px; z-index:3; display:grid;
+                 grid-template-columns:minmax(0, 1fr) auto minmax(0, 1fr); align-items:start; gap:12px;
+                 pointer-events:none; color:#f2ece0; text-shadow:0 0 6px #000; }
+  .hudPanel { min-width:0; padding:6px 10px; background:rgba(0,0,0,.68); border:1px solid rgba(216,210,196,.35);
+              box-sizing:border-box; font-size:24px; line-height:1; }
+  .hudTitulo { display:block; font-size:17px; letter-spacing:.08em; opacity:.8; }
+  #hudHora { justify-self:center; text-align:center; }
+  #hudHoraValor { display:block; margin-top:3px; color:#ffe7a3; font-size:34px; white-space:nowrap; }
+  #hudGen { justify-self:end; width:min(220px, 100%); color:#9fe0a8; }
+  .hudCabecera { display:flex; justify-content:space-between; gap:8px; }
+  .hudBarra { height:10px; margin-top:6px; overflow:hidden; background:rgba(255,255,255,.2); }
+  .hudBarraRelleno { width:100%; height:100%; transition:width .15s linear, background-color .2s; }
+  #hudGenRelleno { background:#75d887; }
   #hudGen.bajo { color:#ff6a4a; }
+  #hudGen.bajo #hudGenRelleno { background:#ff6a4a; }
+  #hudBlanca { justify-self:start; width:min(220px, 100%); color:#f2c6c6; }
+  #hudBlanca.oculto { display:none; }
+  #hudBlancaRelleno { background:#e05b5b; }
+  #hudBlanca.bajo { color:#ff6a4a; border-color:#ff6a4a; }
   #mira { position:fixed; left:50%; top:50%; width:5px; height:5px; margin:-2px 0 0 -2px;
           background:rgba(255,255,255,.65); border-radius:50%; pointer-events:none; z-index:3; }
   #prompt { position:fixed; left:50%; top:58%; transform:translateX(-50%); font-size:26px; color:#f2ece0;
@@ -125,6 +141,13 @@
   @media (pointer:coarse), (hover:none) {
     #controlesMovil { display:flex; }
   }
+  @media (max-width:600px) {
+    #hudSuperior { top:8px; left:8px; right:8px; gap:5px; }
+    .hudPanel { padding:5px 6px; font-size:19px; }
+    .hudTitulo { font-size:14px; }
+    #hudHoraValor { font-size:27px; }
+    .hudBarra { height:8px; margin-top:5px; }
+  }
 </style>
 </head>
 <body>
@@ -202,7 +225,27 @@ Si escuchas que el reloj de la casa comienza a sonar, apágalo cuanto antes: su 
 
 <!-- Aqui podemos ver el HUD del juego, que nos muestra el generador, la mira y el prompt de interacción -->
 <div id="hudJuego" class="oculto">
-  <div id="hudGen">GENERADOR 100%</div>
+  <div id="hudSuperior">
+    <div id="hudBlanca" class="hudPanel oculto">
+      <span class="hudTitulo">PACIENCIA DE BLANCA</span>
+      <div id="hudBlancaTexto" class="hudCabecera">40 s</div>
+      <div id="hudBlancaBarra" class="hudBarra" role="progressbar" aria-label="Paciencia de Blanca"
+           aria-valuemin="0" aria-valuemax="40" aria-valuenow="40">
+        <div id="hudBlancaRelleno" class="hudBarraRelleno"></div>
+      </div>
+    </div>
+    <div id="hudHora" class="hudPanel">
+      <span class="hudTitulo">HORA</span>
+      <strong id="hudHoraValor">12:00 AM</strong>
+    </div>
+    <div id="hudGen" class="hudPanel">
+      <div class="hudCabecera"><span>GENERADOR</span><span id="hudGenValor">100%</span></div>
+      <div id="hudGenBarra" class="hudBarra" role="progressbar" aria-label="Combustible del generador"
+           aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+        <div id="hudGenRelleno" class="hudBarraRelleno"></div>
+      </div>
+    </div>
+  </div>
   <div id="mira"></div>
   <div id="prompt"></div>
 </div>

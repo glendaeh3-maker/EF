@@ -243,6 +243,7 @@ export class Blanca extends Enemigo {
     this.temporizador = AJUSTES.blanca.primerTimbre;
     this.reloj = null;             // 'sala' o 'arriba'
     this.paciencia = 0;
+    this.pacienciaMaxima = AJUSTES.blanca.paciencia;
     this.timbre = 0;
     this.t = 0;
     this.cierre = null;
@@ -255,7 +256,7 @@ export class Blanca extends Enemigo {
   empezar() {
     this.reloj = elegir(Object.keys(this.juego.relojes));
     this.fase = 'sonando';
-    this.paciencia = AJUSTES.blanca.paciencia;
+    this.paciencia = this.pacienciaMaxima = AJUSTES.blanca.paciencia;
     this.timbre = 0;
     if (AJUSTES.avisos) this.juego.aviso('Un reloj empezó a sonar...');
   }

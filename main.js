@@ -1513,9 +1513,41 @@ const elPrompt = document.getElementById('prompt');
 const elAviso = document.getElementById('aviso');
 const elEscondido = document.getElementById('escondido');
 const elGen = document.getElementById('hudGen');
+const elGenValor = document.getElementById('hudGenValor');
+const elGenRelleno = document.getElementById('hudGenRelleno');
+const elGenBarra = document.getElementById('hudGenBarra');
+const elHora = document.getElementById('hudHoraValor');
+const elHudBlanca = document.getElementById('hudBlanca');
+const elHudBlancaTexto = document.getElementById('hudBlancaTexto');
+const elHudBlancaBarra = document.getElementById('hudBlancaBarra');
+const elHudBlancaRelleno = document.getElementById('hudBlancaRelleno');
 const elHudJuego = document.getElementById('hudJuego');
 let ultimoPrompt = '';
 let temporizadorAviso;
+
+function actualizarHoraHud(minutos) {
+  const hora24 = Math.floor(minutos / 60);
+  const hora12 = hora24 % 12 || 12;
+  const periodo = hora24 < 12 ? 'AM' : 'PM';
+  elHora.textContent = `${hora12}:${String(minutos % 60).padStart(2, '0')} ${periodo}`;
+}
+
+actualizarHoraHud(estado.minutos);
+
+function actualizarHudBlanca() {
+  const blanca = enemigos.blanca;
+  elHudBlanca.classList.toggle('oculto', !blanca.sonando);
+  if (!blanca.sonando) return;
+
+  const paciencia = Math.max(0, blanca.paciencia);
+  const maximo = Math.max(1, blanca.pacienciaMaxima);
+  const porcentaje = Math.min(100, paciencia / maximo * 100);
+  elHudBlancaTexto.textContent = blanca.fase === 'furiosa' ? '¡FURIOSA!' : `${Math.ceil(paciencia)} s`;
+  elHudBlancaRelleno.style.width = `${porcentaje}%`;
+  elHudBlanca.classList.toggle('bajo', porcentaje <= 25);
+  elHudBlancaBarra.setAttribute('aria-valuemax', String(maximo));
+  elHudBlancaBarra.setAttribute('aria-valuenow', String(Math.ceil(paciencia)));
+}
 
 function aviso(texto) {
   elAviso.textContent = texto;
@@ -1648,7 +1680,11 @@ function actualizarJuego(dt) {
   // Reloj: 1 hora del juego = CONFIG.segundosPorHora segundos reales
   estado.tiempoNoche += dt;
   const minutos = Math.floor(estado.tiempoNoche / CONFIG.segundosPorHora * 60);
-  if (minutos !== estado.minutos) { estado.minutos = minutos; dibujarReloj(minutos); }
+  if (minutos !== estado.minutos) {
+    estado.minutos = minutos;
+    dibujarReloj(minutos);
+    actualizarHoraHud(minutos);
+  }
   if (minutos >= CONFIG.horaFinal * 60) { terminar(true); return; }
 
   // Generador
@@ -1657,15 +1693,18 @@ function actualizarJuego(dt) {
   const pct = Math.ceil(estado.combustible);
   if (pct !== estado.pctMostrado) {
     estado.pctMostrado = pct;
-    elGen.textContent = 'GENERADOR ' + pct + '%';
+    elGenValor.textContent = pct + '%';
     elGen.classList.toggle('bajo', pct < 25);
   }
+  elGenRelleno.style.width = `${estado.combustible}%`;
+  elGenBarra.setAttribute('aria-valuenow', String(pct));
     listaPuertas.forEach(d => {                                  // las puertas giran suave hacia abierta o cerrada
     d.angulo += ((d.abierta ? Math.PI / 2 : 0) - d.angulo) * Math.min(1, dt * 12);
     d.pivote.rotation.y = d.angulo;
   });
 
   enemigos.actualizar(dt);
+  actualizarHudBlanca();
   director.actualizar(dt, enemigos.lista);
   actualizarCuerpos(dt);
   moverJugador(dt);
@@ -2079,6 +2118,7 @@ function cargarPartida() {
   scene.background = COLOR_JUEGO;
   elHudJuego.classList.remove('oculto');
   dibujarReloj(estado.minutos);
+  actualizarHoraHud(estado.minutos);
   ocultarMarcadores();
   if (!estado.escondido) mostrarMarcadores();
   ajustarVista();
