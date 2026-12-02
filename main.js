@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { crearEnemigos } from './enemigos.js';
+import { crearEnemigos, aplicarDificultadPacto } from './enemigos.js';
 import { desbloquearLogro, obtenerLogros } from './achievements.js';
+import { crearControladorExtras, obtenerProgresoExtras, registrarVictoriaExtras } from './extras.js';
 
 // Aqui lo que hace es definir constantes, como la casa en nuestro menu (que se vea lejos) y que se vea pixeleado
 const OX = 100;    // la casa exterior (menú e introducción) queda lejos de la casa interior (juego)
@@ -18,6 +19,8 @@ const CONFIG = {
     zonaMuertaGiro: 0.6,      // 0.6 = el mouse solo gira en el 20% de cada lado de la pantalla
     pausaEntreEventos: 20,           // segundos de calma entre un evento (J.P., Danielle o Blanca) y el siguiente
 };
+const CONFIG_BASE = { ...CONFIG };
+let modoPactoActual = null;
 
 // Medidas de la casa
 const ALTO_PISO = 3.2, ALTO_MURO = 3.0, GROSOR = 0.2, ANCHO_PUERTA = 1.2, ALTO_PUERTA = 2.4;
@@ -49,8 +52,15 @@ renderer.setSize(Math.floor(innerWidth / PIXEL), Math.floor(innerHeight / PIXEL)
 document.body.appendChild(renderer.domElement);
 const canvas = renderer.domElement;
 
+function setResolucionExtras(alta) {
+  const esc = alta ? 1 : PIXEL;
+  renderer.setScissorTest(false);
+  renderer.setSize(Math.max(1, Math.floor(innerWidth / esc)), Math.max(1, Math.floor(innerHeight / esc)), false);
+  if (!alta) renderer.setViewport(0, 0, Math.max(1, Math.floor(innerWidth / PIXEL)), Math.max(1, Math.floor(innerHeight / PIXEL)));
+}
+
 addEventListener('resize', () => {
-  renderer.setSize(Math.floor(innerWidth / PIXEL), Math.floor(innerHeight / PIXEL), false);
+  setResolucionExtras(estado.fase === 'extras');
   ajustarVista();
 });
 
@@ -184,6 +194,10 @@ function alternarPuerta(d) {
     d.abierta = true;
     const i = colisiones[d.piso].indexOf(d.col);
     if (i >= 0) colisiones[d.piso].splice(i, 1);
+    return;
+  }
+  if (modoPactoActual?.pactos?.bisagrasRotas) {
+    aviso('Las bisagras están rotas por el Pacto.');
     return;
   }
   // No se puede cerrar si el jugador está parado en el marco
@@ -983,7 +997,7 @@ colocarReloj('arriba', 1, 3.5, 5.4, -1.88);        // sala de estar de arriba
 
 // --- Los hermanos: cuerpos físicos (su inteligencia está en enemigos.js) ---
 // Cada cuerpo se dibuja donde dice su IA: acostado en su cama si duerme, o caminando por la casa si anda suelto
-function crearCuerpo(d) {
+function crearCuerpo(d, destino = scene) {
   const raiz = new THREE.Group();            // posición y giro en la casa
   const cuerpo = new THREE.Group();          // todo el cuerpo va aquí dentro, para poder acostarlo o inclinarlo
   raiz.add(cuerpo);
@@ -1011,7 +1025,7 @@ function crearCuerpo(d) {
   if (d.sonrisa) parte(new THREE.BoxGeometry(0.14, 0.025, 0.03), new THREE.MeshBasicMaterial({ color: 0xe8e8e8 }), 0, 1.53, 0.195);
   cuerpo.scale.set(d.ancho, d.alto, d.ancho);
   raiz.visible = false;                      // se muestra cuando empieza la noche
-  scene.add(raiz);
+  destino.add(raiz);
   return { raiz, cuerpo, ...d, cola: [], vel: 2, piso: 0, camina: false, listo: false };
 }
 
@@ -1138,9 +1152,12 @@ function actualizarSusto(dt) {
   luzSusto.intensity = 6 + Math.random() * 4;
   if (susto.t > 1.6) {
     luzSusto.intensity = 0;
+    c.raiz.scale.setScalar(1);
     c.raiz.visible = false;
+    const alTerminar = susto.alTerminar;
     susto = null;
-    elFin.classList.remove('oculto');
+    if (alTerminar) alTerminar();
+    else elFin.classList.remove('oculto');
   }
 }
 
@@ -1203,10 +1220,12 @@ arbol(-12, -2, 6); arbol(12.5, -1, 5.5); arbol(-16, -9, 7);
 arbol(15, -10, 6.5); arbol(-7.5, 2, 4.5); arbol(7.5, 3, 5);
 
 // Luz cálida de las ventanas y luz fría de luna
+const lucesFrente = [];
 [-5, 5].forEach(x => {
   const luzFrente = new THREE.PointLight(0xff9a40, 10, 16);
   luzFrente.position.set(OX + x, 3, -1.2);
   exterior.add(luzFrente);
+  lucesFrente.push(luzFrente);
 });
 const luna = new THREE.DirectionalLight(0x5a6a99, 0.6);
 luna.position.set(OX + 5, 14, 12);
@@ -1619,6 +1638,8 @@ const elHudBlancaTexto = document.getElementById('hudBlancaTexto');
 const elHudBlancaBarra = document.getElementById('hudBlancaBarra');
 const elHudBlancaRelleno = document.getElementById('hudBlancaRelleno');
 const elHudJuego = document.getElementById('hudJuego');
+const elHudSuperior = document.getElementById('hudSuperior');
+const elMira = document.getElementById('mira');
 let ultimoPrompt = '';
 let temporizadorAviso;
 
@@ -1647,6 +1668,7 @@ function actualizarHudBlanca() {
 }
 
 function aviso(texto) {
+  if (modoPactoActual?.pactos?.instintoCiego && estado.fase === 'juego') return;
   elAviso.textContent = texto;
   elAviso.style.opacity = 1;
   clearTimeout(temporizadorAviso);
@@ -1675,6 +1697,13 @@ function interactuar() {
     if (u.d && !u.d.abierta) alternarPuerta(u.d);              // si está cerrada, se abre y sigues caminando
     iniciarViaje(u.con);
   } else if (u.tipo === 'generador') {
+    if (modoPactoActual?.pactos?.apagonPerpetuo) {
+      elAviso.textContent = 'El generador está destruido por el Pacto.';
+      elAviso.style.opacity = 1;
+      clearTimeout(temporizadorAviso);
+      temporizadorAviso = setTimeout(() => { elAviso.style.opacity = 0; }, 2500);
+      return;
+    }
     if (estado.combustible > 98) aviso('El generador ya está lleno.');
     else {
       progresoLogros.recargas++;
@@ -1827,21 +1856,28 @@ function actualizarJuego(dt) {
 
 function terminar(gano, causa = '', quien = null) {
   localStorage.removeItem(CLAVE_GUARDADO);
+  let textoFinal = causa;
   if (gano) {
     darLogro('amanecio');
     if (!progresoLogros.generadorAgotado && estado.combustible > 0) darLogro('sin-apagones');
     if (progresoLogros.generadorAgotado && progresoLogros.recargadoTrasApagon) {
       darLogro('apagón-controlado');
     }
+    const { paga } = registrarVictoriaExtras(modoPactoActual);
+    actualizarEstrellasMenu();
+    textoFinal = modoPactoActual
+      ? `Sobreviviste hasta las 8:00 AM. Paga cobrada: $${paga} USD.`
+      : `Sobreviviste hasta las 8:00 AM. La casa queda en paz... por ahora. (Paga: $${paga} USD)`;
   }
   controlesMovil.classList.add('oculto');
   estado.fase = 'fin';
   actualizarCursor();
+  if (document.pointerLockElement === canvas) document.exitPointerLock();
   enemigos.blanca.cerrarMinijuego();
   elHudJuego.classList.add('oculto');
   elEscondido.classList.add('oculto');
   document.getElementById('finTitulo').textContent = gano ? 'AMANECIÓ' : 'GAME OVER';
-  document.getElementById('finTexto').textContent = gano ? 'Sobreviviste hasta las 8:00 AM. La casa queda en paz... por ahora.' : causa;
+  document.getElementById('finTexto').textContent = textoFinal;
   if (!gano && quien && cuerpos[quien.id]) susto = { cuerpo: cuerpos[quien.id], t: 0 };   // primero el susto, luego la pantalla final
   else elFin.classList.remove('oculto');
 }
@@ -1991,6 +2027,10 @@ const intro = { t: 0, linea: -2 };
 //Aqui empieza la introducción, con el dueño de la casa y su taxi, que deja al jugador solo en la casa
 function iniciarIntro() {
   estado.fase = 'intro';
+  exterior.visible = true;
+  interior.visible = true;
+  scene.background = COLOR_MENU;
+  scene.fog = fogMenu;
   intro.t = 0;
   intro.linea = -2;
   menu.classList.add('oculto');
@@ -2069,7 +2109,10 @@ function entrarASala() {
   ajustarVista();
 }
 
-document.getElementById('btnJugar').addEventListener('click', iniciarIntro);
+document.getElementById('btnJugar').addEventListener('click', () => {
+  aplicarModoPacto(null);
+  iniciarIntro();
+});
 btnSaltar.addEventListener('click', entrarASala);
 document.getElementById('btnEntendido').addEventListener('click', () => {
   progresoLogros = crearProgresoLogros();
@@ -2136,6 +2179,128 @@ const director = {
 };
 juego.director = director;
 const enemigos = crearEnemigos(juego);
+
+function actualizarEstrellasMenu() {
+  const { estrellas } = obtenerProgresoExtras();
+  const cont = document.getElementById('estrellasMenu');
+  if (!cont) return;
+  cont.replaceChildren();
+  for (let i = 0; i < 3; i++) {
+    const estrella = document.createElement('span');
+    estrella.textContent = i < estrellas ? '★' : '☆';
+    if (i < estrellas) estrella.className = 'activa';
+    cont.appendChild(estrella);
+  }
+}
+actualizarEstrellasMenu();
+
+function aplicarVisibilidadHudPacto() {
+  const ciego = Boolean(modoPactoActual?.pactos?.instintoCiego);
+  elHudSuperior.style.display = ciego ? 'none' : '';
+  elMira.style.display = ciego ? 'none' : '';
+}
+
+function sincronizarPuertasPorConfig() {
+  listaPuertas.forEach(d => {
+    const abrir = Boolean(CONFIG.puertasAbiertas);
+    d.abierta = abrir;
+    d.angulo = abrir ? Math.PI / 2 : 0;
+    d.pivote.rotation.y = d.angulo;
+    const idx = colisiones[d.piso].indexOf(d.col);
+    if (abrir && idx >= 0) colisiones[d.piso].splice(idx, 1);
+    if (!abrir && idx < 0) colisiones[d.piso].push(d.col);
+  });
+}
+
+function aplicarModoPacto(modo) {
+  modoPactoActual = modo || null;
+  Object.assign(CONFIG, CONFIG_BASE);
+  const pactos = modoPactoActual?.pactos || {};
+  CONFIG.puertasAbiertas = Boolean(pactos.bisagrasRotas);
+  aplicarDificultadPacto(modoPactoActual?.niveles, pactos);
+  sincronizarPuertasPorConfig();
+  enemigos.reiniciar();
+  director.activo = null;
+  director.pausa = 0;
+
+  Object.assign(estado, {
+    tiempoNoche: 0,
+    minutos: 0,
+    combustible: pactos.apagonPerpetuo ? 0 : 100,
+    pctMostrado: -1,
+    linterna: false,
+    escondido: null,
+    apagon: Boolean(pactos.apagonPerpetuo),
+    apagonJP: false,
+    minijuego: false,
+    movimientos: 0,
+    nodo: 'sala',
+  });
+  dibujarReloj(0);
+  actualizarHoraHud(0);
+  elGenRelleno.style.width = `${estado.combustible}%`;
+  elGenValor.textContent = `${Math.ceil(estado.combustible)}%`;
+  elGen.classList.toggle('bajo', estado.combustible < 25);
+  aplicarVisibilidadHudPacto();
+}
+
+function iniciarPruebaSusto(id, alTerminar) {
+  const c = cuerpos[id];
+  if (!c) return;
+  exterior.visible = false;
+  interior.visible = false;
+  scene.background = new THREE.Color(0x020203);
+  scene.fog = new THREE.Fog(0x020203, 2, 10);
+  renderer.setScissorTest(false);
+  renderer.setViewport(0, 0, innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.clearViewOffset();
+  camera.updateProjectionMatrix();
+  camera.position.set(-120, 1.4, 2.5);
+  camera.rotation.set(0, 0, 0);
+
+  c.raiz.visible = true;
+  ambiente.intensity = 0.08;
+  linterna.intensity = 0;
+  susto = {
+    cuerpo: c,
+    t: 0,
+    alTerminar: () => {
+      c.listo = false;
+      if (alTerminar) alTerminar();
+    },
+  };
+}
+
+const extras = crearControladorExtras({
+  THREE, scene, renderer, camera, interior, exterior, ambiente, linterna,
+  lucesCasa, matLampara, matLamparaGen, matFuego, relojes,
+  crearCuerpo, DATOS_CUERPOS, CAMAS, ALTO_PISO, estado, cuerpos,
+  ajustarVista,
+  setResolucionExtras,
+  iniciarPruebaSusto,
+  iniciarPartidaPacto: modo => {
+    luna.intensity = 0.6;
+    lucesFrente.forEach(l => { l.intensity = 10; });
+    aplicarModoPacto(modo);
+    iniciarIntro();
+  },
+  volverAMenu: () => {
+    estado.fase = 'menu';
+    luna.intensity = 0.6;
+    lucesFrente.forEach(l => { l.intensity = 10; });
+    ambiente.intensity = 0.9;
+    scene.background = COLOR_MENU;
+    scene.fog = fogMenu;
+    menu.classList.remove('oculto');
+    ajustarVista();
+  },
+});
+
+document.getElementById('btnExtras').addEventListener('click', () => {
+  menu.classList.add('oculto');
+  extras.abrir();
+});
 
 const CLAVE_GUARDADO = 'before-daylight-partida';
 let temporizadorGuardado = 0;
@@ -2275,6 +2440,7 @@ function guardarPartida() {
 
   const datos = {
     version: 1,
+    modoPacto: modoPactoActual,
     estado: {
       tiempoNoche: estado.tiempoNoche,
       minutos: estado.minutos,
@@ -2328,6 +2494,8 @@ function cargarPartida() {
     return false;
   }
   if (!datos || datos.version !== 1) return false;
+
+  aplicarModoPacto(datos.modoPacto || null);
 
   Object.assign(estado, datos.estado, {
     fase: 'juego',
@@ -2396,25 +2564,61 @@ btnContinuar.addEventListener('click', cargarPartida);
 const reloj = new THREE.Clock();
 let t = 0;
 
+const COLOR_FONDO_EXTRAS = new THREE.Color(0x060709);
+const fogFondoExtras = new THREE.Fog(0x060709, 2, 26);
+
 function animar() {
   requestAnimationFrame(animar);
   const dt = Math.min(reloj.getDelta(), 0.1);
   t += dt;
 
   // Este es el exterior con la ceniza animada y las ventanas parpadeando, la cual vemos en nuestro menu
-  if (exterior.visible) {
+  if (exterior.visible || (estado.fase === 'extras' && !susto)) {
     animarCeniza(dt);
+    const brillo = estado.fase === 'extras' ? 0.24 : 1;
     matsVentana.forEach((mat, i) => {
       let f = 0.75 + 0.25 * Math.sin(t * 3 + i * 2);
       if (Math.random() > 0.985) f *= 0.25;
+      f *= brillo;
       mat.color.setRGB(f, 0.7 * f, 0.35 * f);
     });
   }
+
+  let renderizar = true;
 
   if (estado.fase === 'menu') {
     // Aqui nuestra camara se mueve suavemente en el menu para que se vea comodo
     camera.position.set(OX, 1.7, 11 - Math.sin(t * 0.12) * 0.5);
     camera.rotation.set(0.06 + Math.sin(t * 0.2) * 0.02, Math.sin(t * 0.25) * 0.12, 0);
+  } else if (estado.fase === 'extras') {
+    if (susto) {
+      renderer.setScissorTest(false);
+      renderer.setViewport(0, 0, innerWidth, innerHeight);
+      actualizarSusto(dt);
+    } else {
+      // Pasada 1: casa exterior tenue con ceniza cayendo detrás del panel de Extras (como en Logros)
+      renderer.setScissorTest(false);
+      renderer.setViewport(0, 0, innerWidth, innerHeight);
+      exterior.visible = true;
+      interior.visible = false;
+      extras.ocultar3D();
+      scene.background = COLOR_FONDO_EXTRAS;
+      scene.fog = fogFondoExtras;
+      ambiente.intensity = 0.14;
+      linterna.intensity = 0;
+      luna.intensity = 0.12;
+      lucesFrente.forEach(l => { l.intensity = 1.8; });
+      camera.aspect = innerWidth / innerHeight;
+      camera.clearViewOffset();
+      camera.updateProjectionMatrix();
+      camera.position.set(OX, 1.7, 11 - Math.sin(t * 0.12) * 0.5);
+      camera.rotation.set(0.06 + Math.sin(t * 0.2) * 0.02, Math.sin(t * 0.25) * 0.12, 0);
+      renderer.render(scene, camera);
+
+      // Pasada 2: contenido interactivo de Extras (y recorte 3D dentro de #extrasVisor si aplica)
+      extras.actualizar(dt, t);
+      renderizar = extras.necesitaRender3D();
+    }
   } else if (estado.fase === 'intro') {
     actualizarIntro(dt);
   } else {
@@ -2424,6 +2628,9 @@ function animar() {
     actualizarSusto(dt);
   }
 
-  renderer.render(scene, camera);
+  if (renderizar) renderer.render(scene, camera);
 }
+document.getElementById('btnJugar').disabled = false;
+document.getElementById('btnExtras').disabled = false;
+document.getElementById('estadoCarga')?.remove();
 animar();

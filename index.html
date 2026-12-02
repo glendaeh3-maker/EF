@@ -93,7 +93,10 @@
 
   #titulo { height:auto; image-rendering:pixelated; animation:parpadeo 7s infinite;
             filter:drop-shadow(0 0 12px rgba(150,15,15,.5)); margin-bottom:4px; }
-  #menu .sub { font-size:20px; letter-spacing:.3em; opacity:.7; margin:4px 0 22px; }
+  #estrellasMenu { display:flex; gap:10px; font-size:26px; letter-spacing:.08em; margin-top:-6px; }
+  #estrellasMenu span { color:rgba(216,210,196,.22); text-shadow:0 0 8px rgba(0,0,0,.9); }
+  #estrellasMenu span.activa { color:#f5c542; text-shadow:0 0 10px rgba(245,197,66,.6); }
+  #menu .sub { font-size:20px; letter-spacing:.3em; opacity:.7; margin:4px 0 18px; }
   .acciones-menu { display:flex; gap:12px; width:min(420px, 90%); }
   .acciones-menu .btn { flex:1; min-width:0; width:auto; }
 
@@ -139,6 +142,65 @@
       #panelLogros h2 { font-size:28px; }
     }
 
+  /* Menú de Extras estilo FNAF (diseño mockup premium sobre casa 3D tenue) */
+  #panelExtras.oculto { display:none; }
+  #panelExtras { position:fixed; inset:0; z-index:8; overflow-y:auto; padding:16px; box-sizing:border-box;
+                 display:flex; align-items:center; justify-content:center;
+                 font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+                 color:#e5e7eb; background:transparent; }
+  .ex-wrap { width:100%; max-width:1160px; margin:auto; display:flex; flex-direction:column; gap:14px; }
+  .ex-card { background:rgba(14,14,19,.86); border:1px solid rgba(216,210,196,.18); border-radius:8px; backdrop-filter:blur(4px); }
+  .ex-header { padding:14px 16px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+  .ex-header h2 { margin:0; font-size:16px; letter-spacing:.08em; text-transform:uppercase; color:#f3f4f6; }
+  .ex-header p { margin:4px 0 0; font-size:12px; color:#9ca3af; }
+  .ex-header-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+  .ex-btn { font:inherit; font-size:12px; padding:7px 12px; border-radius:6px; border:1px solid #2e2e3a;
+            background:rgba(9,9,13,.88); color:#e5e7eb; cursor:pointer; transition:border-color .15s, background .15s, color .15s; }
+  .ex-btn:hover { border-color:#ef4444; color:#fff; }
+  .ex-btn.activo { border-color:#ef4444; background:#dc2626; color:#fff; font-weight:700; }
+  .ex-btn.warn { border-color:#f59e0b; color:#fbbf24; font-weight:700; }
+  .ex-btn.ok { border-color:#22c55e; color:#4ade80; font-weight:700; }
+  .ex-btn.peligro { border-color:#ef4444; background:#b91c1c; color:#fff; font-weight:700; }
+  .ex-btn.peligro:hover { background:#dc2626; }
+
+  .ex-nav { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; }
+  .ex-tab { text-align:left; padding:12px 14px; border-radius:8px; border:1px solid rgba(216,210,196,.16); background:rgba(11,11,16,.84);
+            color:#9ca3af; font:inherit; cursor:pointer; transition:all .15s; backdrop-filter:blur(3px); }
+  .ex-tab:hover { color:#f3f4f6; border-color:#3f3f4e; }
+  .ex-tab.activo { border-color:#ef4444; background:rgba(24,14,18,.9); color:#f3f4f6; box-shadow:0 0 18px rgba(220,38,38,.16); }
+  .ex-tab-t { font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; }
+  .ex-tab-s { font-size:12px; opacity:.78; margin-top:3px; }
+
+  .ex-main { display:grid; grid-template-columns:minmax(0, 8fr) minmax(280px, 4fr); overflow:hidden; background:transparent; backdrop-filter:none; }
+  .ex-stage-col { position:relative; overflow:hidden; padding:14px; border-right:1px solid rgba(216,210,196,.14); display:flex;
+                  flex-direction:column; gap:8px; background:transparent; }
+  #extrasVisor { position:relative; width:100%; aspect-ratio:16 / 10; border-radius:6px; border:1px solid rgba(216,210,196,.2);
+                 overflow:hidden; cursor:crosshair; background:transparent; box-shadow:0 0 0 9999px rgba(14,14,19,.86); }
+  #extrasStage { position:absolute; inset:0; width:100%; height:100%; display:block; }
+  .ex-caption { position:relative; z-index:1; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; font-size:12px; color:#9ca3af; }
+  #extrasSecretHint { color:#f87171; font-weight:700; }
+
+  #extrasPanel { padding:16px; background:rgba(14,14,19,.86); backdrop-filter:blur(4px); display:flex; flex-direction:column; justify-content:space-between; gap:14px; min-width:0; }
+  .ex-sec-title { margin:0; font-size:14px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:#f3f4f6; }
+  .ex-desc { margin:4px 0 0; font-size:12px; line-height:1.5; color:#9ca3af; }
+  .ex-pills { display:flex; flex-wrap:wrap; gap:6px; }
+  .ex-box { padding:12px; border-radius:6px; border:1px solid #23232e; background:#09090d; font-size:12px; line-height:1.45; }
+  .ex-grid2 { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px; }
+  .ex-row { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px; padding:2px 0; }
+  .ex-pact { width:100%; text-align:left; padding:8px 10px; border-radius:6px; border:1px solid #272732; background:#09090d;
+             color:#e5e7eb; font:inherit; cursor:pointer; display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .ex-pact.activo { border-color:#ef4444; background:#190b0d; }
+  .ex-pact-t { font-size:12px; font-weight:700; }
+  .ex-pact.activo .ex-pact-t { color:#f87171; }
+  .ex-pact-d { font-size:11px; color:#9ca3af; margin-top:2px; }
+  .ex-pact-pay { font-size:12px; font-weight:700; color:#fbbf24; white-space:nowrap; }
+  .ex-foot { border-top:1px solid #23232e; padding-top:10px; font-size:12px; color:#9ca3af; line-height:1.4; }
+  @media (max-width:920px) {
+    .ex-nav { grid-template-columns:1fr; }
+    .ex-main { grid-template-columns:1fr; }
+    .ex-stage-col { border-right:none; border-bottom:1px solid #23232e; }
+  }
+
   /* Guia de juego para los que recien entran al juego*/
   #comoJugar { position:fixed; z-index:10; inset:0; display:flex; flex-direction:column; align-items:center;
                justify-content:center; gap:16px; padding:24px; text-align:center;
@@ -179,17 +241,62 @@
 <!-- Aqui podemos ver el menu principal con su titulo, botones y nota de desbloqueo de la dificultad :D -->
 <div id="menu">
   <canvas id="titulo" aria-label="Before Daylight"></canvas>
+  <div id="estrellasMenu" aria-label="Estrellas completadas"></div>
   <div class="sub">Puedes sobrevivir?</div>
   <div class="acciones-menu">
-    <button class="btn" id="btnJugar">JUGAR</button>
+    <button class="btn" id="btnJugar" disabled>JUGAR</button>
     <button class="btn" id="btnContinuar" hidden>CONTINUAR</button>
   </div>
   <button class="btn" id="btnComo">CÓMO JUGAR</button>
   <button class="btn" id="btnLogros">LOGROS 0/18</button>
   <!-- Aqui pondremos los extras para descubrir mas cosas de la casa y sus habitantes -->
-  <button class="btn" id="btnExtras" disabled>EXTRAS 🔒</button>
-  <div class="nota">Los logros se guardan en este dispositivo · Extras próximamente</div>
+  <button class="btn" id="btnExtras" disabled>EXTRAS</button>
+  <div id="estadoCarga" class="nota" style="color:#f5c542;opacity:.9;">Cargando escena 3D...</div>
+  <div class="nota">Los logros y estrellas se guardan en este dispositivo</div>
 </div>
+
+<section id="panelExtras" class="oculto" aria-label="Menú de Extras">
+  <div class="ex-wrap">
+    <header class="ex-card ex-header">
+      <div>
+        <h2>Before Daylight — Extras (FNAF Plus)</h2>
+        <p>Mueve el mouse sobre el visor en Recuerdos Rotos (linterna), sabotea cámaras en CCTV y firma maldiciones en El Pacto.</p>
+      </div>
+      <div class="ex-header-actions">
+        <button class="ex-btn ok" id="btnAudioExtras">Audio Terror: ON</button>
+        <button class="ex-btn" id="btnCerrarExtras">← Volver al Menú</button>
+      </div>
+    </header>
+
+    <nav class="ex-nav">
+      <button class="ex-tab activo" data-etab="recuerdos">
+        <div class="ex-tab-t">1 · Recuerdos Rotos (FNAF Plus)</div>
+        <div class="ex-tab-s">Linterna interactiva + estudio de luz y ecos</div>
+      </button>
+      <button class="ex-tab" data-etab="cctv">
+        <div class="ex-tab-t">2 · Central CCTV Corrupta (VHS)</div>
+        <div class="ex-tab-s">Cámaras reales de la casa + botón de sabotaje</div>
+      </button>
+      <button class="ex-tab" data-etab="pacto">
+        <div class="ex-tab-t">3 · El Pacto de las 8 Horas</div>
+        <div class="ex-tab-s">Retratos poseídos + maldiciones jugables</div>
+      </button>
+    </nav>
+
+    <main class="ex-card ex-main">
+      <div class="ex-stage-col">
+        <div id="extrasVisor" role="button" tabindex="0" aria-label="Visor interactivo de Extras">
+          <canvas id="extrasStage"></canvas>
+        </div>
+        <div class="ex-caption">
+          <span id="extrasHint">Mueve el cursor por la oscuridad para alumbrar con la linterna.</span>
+          <span id="extrasSecretHint"></span>
+        </div>
+      </div>
+      <aside id="extrasPanel"></aside>
+    </main>
+  </div>
+</section>
 
 <section id="panelLogros" class="oculto" aria-labelledby="tituloLogros">
   <h2 id="tituloLogros">LOGROS <span id="contadorLogros">0/18</span></h2>
@@ -301,6 +408,17 @@ Si escuchas que el reloj de la casa comienza a sonar, apágalo cuanto antes: su 
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
 </script>
-<script type="module" src="main.js"></script>
+<script>
+  document.getElementById('btnAcepto').addEventListener('click', () => {
+    document.getElementById('advertencia').classList.add('oculto');
+  });
+  document.getElementById('btnComo').addEventListener('click', () => {
+    document.getElementById('comoJugar').classList.remove('oculto');
+  });
+  document.getElementById('btnCerrarComo').addEventListener('click', () => {
+    document.getElementById('comoJugar').classList.add('oculto');
+  });
+</script>
+<script type="module" src="main.js" onerror="const e=document.getElementById('estadoCarga');if(e){e.style.color='#ff6a4a';e.textContent='Error al cargar el juego (recarga la página).';}"></script>
 </body>
 </html>

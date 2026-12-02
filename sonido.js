@@ -35,4 +35,31 @@ export const sonidos = {
   golpe() { tono(160, 0.25, 0.3, 'square', 50); },
   acierto() { tono(660, 0.1, 0.18, 'square', 660); tono(990, 0.12, 0.18, 'square', 990, 0.1); },
   susto() { tono(220, 0.9, 0.35, 'sawtooth', 40); tono(330, 0.9, 0.25, 'square', 60); },
+  clickMenu() { tono(520, 0.045, 0.07, 'square', 380); },
+  cambioCamara() { tono(145, 0.08, 0.12, 'square', 55); tono(920, 0.03, 0.04, 'sawtooth', 420, 0.02); },
+  selloPacto() { tono(88, 0.24, 0.18, 'triangle', 34); },
 };
+
+let zumbido = null;
+export function ambienteExtras(activo) {
+  const a = audio();
+  if (!a) return;
+  if (activo) {
+    if (!zumbido) {
+      const o = a.createOscillator();
+      const f = a.createBiquadFilter();
+      const g = a.createGain();
+      o.type = 'sawtooth';
+      o.frequency.value = 46;
+      f.type = 'lowpass';
+      f.frequency.value = 115;
+      g.gain.value = 0.0001;
+      o.connect(f).connect(g).connect(a.destination);
+      o.start();
+      zumbido = { o, g };
+    }
+    zumbido.g.gain.setTargetAtTime(0.038, a.currentTime, 0.25);
+  } else if (zumbido) {
+    zumbido.g.gain.setTargetAtTime(0.0001, a.currentTime, 0.15);
+  }
+}

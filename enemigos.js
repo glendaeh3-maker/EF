@@ -12,12 +12,82 @@ export const HABITACIONES = {
 export const AJUSTES = {
   avisos: true,                    // true = además del sonido sale un texto de aviso
   puertaCerrada: 2.5,              // segundos extra que tarda cualquiera en abrir una puerta cerrada
-  jp:       { primeraSalida: 70,  descanso: [60, 100], paso: 4, paradas: 2, lingerEscondido: 5 },
-  danielle: { primeraSalida: 120, descanso: [100, 140], aviso: 7, paso: 3.5, espera: 6 },
-  glenda:   { paso: 3.5 },
-  jade:     { descanso: [15, 30], despierta: [6, 9], gracia: 1.5 },
-  blanca:   { primerTimbre: 150, descanso: [110, 160], paciencia: 40, paso: 3.5 },
+  jp:       { habilitado: true, primeraSalida: 70,  descanso: [60, 100], paso: 4, paradas: 2, lingerEscondido: 5 },
+  danielle: { habilitado: true, primeraSalida: 120, descanso: [100, 140], aviso: 7, paso: 3.5, espera: 6 },
+  glenda:   { habilitado: true, paso: 3.5 },
+  jade:     { habilitado: true, descanso: [15, 30], despierta: [6, 9], gracia: 1.5 },
+  blanca:   { habilitado: true, primerTimbre: 150, descanso: [110, 160], paciencia: 40, paso: 3.5 },
 };
+
+const AJUSTES_BASE = JSON.parse(JSON.stringify(AJUSTES));
+
+export function aplicarDificultadPacto(niveles = {}, pactos = {}) {
+  const esc = (v, f) => Math.round(v * f * 10) / 10;
+  const rango = ([a, b], f) => [esc(a, f), esc(b, f)];
+
+  Object.assign(AJUSTES, {
+    avisos: !pactos.instintoCiego,
+    puertaCerrada: pactos.bisagrasRotas ? 0 : AJUSTES_BASE.puertaCerrada,
+  });
+
+  const tablaTiempo = [1, 1.4, 1, 0.72, 0.5];
+  const tablaPaso = [1, 1.25, 1, 0.8, 0.65];
+
+  const nv = id => (niveles[id] === undefined ? 2 : niveles[id]);
+
+  // J.P.
+  const nJP = nv('jp');
+  AJUSTES.jp = {
+    ...AJUSTES_BASE.jp,
+    habilitado: nJP > 0,
+    primeraSalida: esc(AJUSTES_BASE.jp.primeraSalida, tablaTiempo[nJP]),
+    descanso: rango(AJUSTES_BASE.jp.descanso, tablaTiempo[nJP]),
+    paso: esc(AJUSTES_BASE.jp.paso, tablaPaso[nJP]),
+    paradas: nJP >= 3 ? 3 : AJUSTES_BASE.jp.paradas,
+    lingerEscondido: nJP === 4 ? 3 : AJUSTES_BASE.jp.lingerEscondido,
+  };
+
+  // Danielle
+  const nDa = nv('danielle');
+  AJUSTES.danielle = {
+    ...AJUSTES_BASE.danielle,
+    habilitado: nDa > 0,
+    primeraSalida: esc(AJUSTES_BASE.danielle.primeraSalida, tablaTiempo[nDa]),
+    descanso: rango(AJUSTES_BASE.danielle.descanso, tablaTiempo[nDa]),
+    aviso: nDa === 4 ? 5 : AJUSTES_BASE.danielle.aviso,
+    paso: esc(AJUSTES_BASE.danielle.paso, tablaPaso[nDa]),
+    espera: nDa === 4 ? 4.5 : AJUSTES_BASE.danielle.espera,
+  };
+
+  // Glenda
+  const nGl = nv('glenda');
+  AJUSTES.glenda = {
+    habilitado: nGl > 0 || Boolean(pactos.apagonPerpetuo),
+    esperaApagon: pactos.apagonPerpetuo ? 10 : 2,
+    paso: pactos.apagonPerpetuo
+      ? Math.max(5.2, esc(AJUSTES_BASE.glenda.paso, tablaPaso[Math.max(1, nGl)]))
+      : esc(AJUSTES_BASE.glenda.paso, tablaPaso[nGl]),
+  };
+
+  // Jade
+  const nJa = nv('jade');
+  AJUSTES.jade = {
+    habilitado: nJa > 0,
+    descanso: rango(AJUSTES_BASE.jade.descanso, tablaTiempo[nJa]),
+    despierta: nJa === 4 ? [8, 13] : (nJa === 3 ? [7, 11] : (nJa === 1 ? [4.5, 6.5] : [...AJUSTES_BASE.jade.despierta])),
+    gracia: nJa === 4 ? 0.9 : (nJa === 3 ? 1.2 : (nJa === 1 ? 2.0 : AJUSTES_BASE.jade.gracia)),
+  };
+
+  // Blanca
+  const nBl = nv('blanca');
+  AJUSTES.blanca = {
+    habilitado: nBl > 0 || Boolean(pactos.doblePendulo),
+    primerTimbre: esc(AJUSTES_BASE.blanca.primerTimbre, tablaTiempo[Math.max(1, nBl)]),
+    descanso: rango(AJUSTES_BASE.blanca.descanso, tablaTiempo[Math.max(1, nBl)] * (pactos.doblePendulo ? 0.55 : 1)),
+    paciencia: pactos.doblePendulo ? 18 : (nBl === 4 ? 22 : (nBl === 3 ? 30 : (nBl === 1 ? 50 : AJUSTES_BASE.blanca.paciencia))),
+    paso: esc(AJUSTES_BASE.blanca.paso, tablaPaso[Math.max(1, nBl)]),
+  };
+}
 
 const azar = ([a, b]) => a + Math.random() * (b - a);
 const elegir = lista => lista[Math.floor(Math.random() * lista.length)];
@@ -109,8 +179,19 @@ export class JP extends Enemigo {
     if (AJUSTES.avisos) this.juego.aviso('Se apagaron las luces. J.P. salió de su cuarto: escóndete.');
   }
 
+  reiniciar() {
+    this.nodo = this.habitacion;
+    this.espera = 0;
+    this.ruta = [];
+    this.fase = 'dormido';
+    this.temporizador = AJUSTES.jp.primeraSalida;
+    this.paradas = [];
+    this.objetivo = null;
+  }
+
   actualizar(dt) {
     const A = AJUSTES.jp, e = this.juego.estado;
+    if (!A.habilitado) return;
     if (this.fase === 'dormido') {
       this.temporizador -= dt;
       if (this.temporizador <= 0 && this.juego.director.puede(this)) this.salir();
@@ -145,8 +226,17 @@ export class Danielle extends Enemigo {
 
   get enCama() { return this.fase === 'dormida' || this.fase === 'aviso'; }
 
+  reiniciar() {
+    this.nodo = this.habitacion;
+    this.espera = 0;
+    this.ruta = [];
+    this.fase = 'dormida';
+    this.temporizador = AJUSTES.danielle.primeraSalida;
+  }
+
   actualizar(dt) {
     const A = AJUSTES.danielle;
+    if (!A.habilitado) return;
     if (this.fase !== 'dormida' && this.fase !== 'aviso' && this.mismoLugar()) { this.atrapa('te vio.'); return; }
 
     if (this.fase === 'dormida') {
@@ -188,9 +278,17 @@ export class Glenda extends Enemigo {
 
   get enCama() { return !this.cazando; }
 
+  reiniciar() {
+    this.nodo = this.habitacion;
+    this.espera = 0;
+    this.ruta = [];
+    this.cazando = false;
+  }
+
   actualizar(dt) {
+    if (!AJUSTES.glenda.habilitado) return;
     const sinLuz = this.juego.estado.combustible <= 0;
-    if (sinLuz && !this.cazando) { this.cazando = true; this.espera = 2; this.ruta = []; }
+    if (sinLuz && !this.cazando) { this.cazando = true; this.espera = AJUSTES.glenda.esperaApagon ?? 2; this.ruta = []; }
     if (this.cazando && this.mismoLugar()) { this.atrapa('te encontró en la oscuridad.'); return; }
     if (!this.cazando || this.esperando(dt)) return;
     const objetivo = sinLuz ? this.juego.nodoObjetivoJugador() : this.habitacion;
@@ -212,8 +310,20 @@ export class Jade extends Enemigo {
   get enCama() { return true; }                 // Jade nunca sale de su cuarto
   get sentada() { return this.despierta; }      // despierta se incorpora en la cama
 
+  reiniciar() {
+    this.nodo = this.habitacion;
+    this.espera = 0;
+    this.ruta = [];
+    this.despierta = false;
+    this.temporizador = azar([10, 20]);
+    this.gracia = 0;
+    this.estabaAqui = false;
+    this.vistos = 0;
+  }
+
   actualizar(dt) {
     const A = AJUSTES.jade, e = this.juego.estado;
+    if (!A.habilitado) return;
     this.temporizador -= dt;
     this.gracia = Math.max(0, this.gracia - dt);
     if (this.temporizador <= 0) {
@@ -302,8 +412,23 @@ export class Blanca extends Enemigo {
     this.juego.estado.minijuego = false;
   }
 
+  reiniciar() {
+    this.cerrarMinijuego();
+    this.nodo = this.habitacion;
+    this.espera = 0;
+    this.ruta = [];
+    this.fase = 'quieta';
+    this.temporizador = AJUSTES.blanca.primerTimbre;
+    this.reloj = null;
+    this.paciencia = 0;
+    this.pacienciaMaxima = AJUSTES.blanca.paciencia;
+    this.timbre = 0;
+    this.fallos = 0;
+  }
+
   actualizar(dt) {
     const A = AJUSTES.blanca;
+    if (!A.habilitado) return;
     this.t += dt;
 
     if (this.fase === 'quieta') {
@@ -343,5 +468,10 @@ export class Blanca extends Enemigo {
 export function crearEnemigos(juego) {
   const blanca = new Blanca(juego);
   const lista = [new JP(juego), new Danielle(juego), new Glenda(juego), new Jade(juego), blanca];
-  return { lista, blanca, actualizar(dt) { lista.forEach(e => e.actualizar(dt)); } };
+  return {
+    lista,
+    blanca,
+    actualizar(dt) { lista.forEach(e => e.actualizar(dt)); },
+    reiniciar() { lista.forEach(e => e.reiniciar()); },
+  };
 }
