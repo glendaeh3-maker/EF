@@ -957,10 +957,24 @@ dibujarReloj(0);
 const matReloj = new THREE.MeshBasicMaterial({ map: texReloj, transparent: true, color: 0xcccccc });
 const relojes = {};   // los relojes de pared: { malla, piso }; Blanca hace sonar uno de ellos
 function colocarReloj(id, piso, x, y, z) {
+  const grupo = new THREE.Group();
+  grupo.position.set(x, y, z);
+
   const r = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.8), matReloj);
-  r.position.set(x, y, z);
   r.userData = { tipo: 'reloj', id };
-  interior.add(r);
+  const objetivo = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.2, 1.2),
+    new THREE.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
+  );
+  objetivo.position.z = 0.03;
+  objetivo.userData = { tipo: 'reloj', id };
+  grupo.add(r, objetivo);
+  interior.add(grupo);
   relojes[id] = { malla: r, piso };
 }
 colocarReloj('sala', 0, -2, 2.2, 0.12);          // sala principal (pared que da a los cuartos)
@@ -1311,8 +1325,13 @@ const angulo = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 const elPausa = document.getElementById('pausa');
 const controlesMovil = document.getElementById('controlesMovil');
+function actualizarCursor() {
+  canvas.style.cursor = estado.fase === 'juego' && !estado.pausado ? 'none' : '';
+}
+
 function ponerPausa(si) {
   estado.pausado = si;
+  actualizarCursor();
   elPausa.classList.toggle('oculto', !si);
   if (si && estado.fase === 'juego') guardarPartida();
 }
@@ -1584,7 +1603,7 @@ function aviso(texto) {
   temporizadorAviso = setTimeout(() => { elAviso.style.opacity = 0; }, 3000);
 }
 
-const DISTANCIA_MAX = { nodo: 12, puerta: 5, generador: 3.5, escondite: 6, info: 5, reloj: 7 };
+const DISTANCIA_MAX = { nodo: 12, puerta: 5, generador: 3.5, escondite: 6, info: 5, reloj: 9 };
 
 function objetoMirado() {
   raycaster.setFromCamera(raton, camera);
@@ -1767,6 +1786,7 @@ function terminar(gano, causa = '', quien = null) {
   }
   controlesMovil.classList.add('oculto');
   estado.fase = 'fin';
+  actualizarCursor();
   enemigos.blanca.cerrarMinijuego();
   elHudJuego.classList.add('oculto');
   elEscondido.classList.add('oculto');
@@ -2006,6 +2026,7 @@ document.getElementById('btnEntendido').addEventListener('click', () => {
   panelNota.classList.add('oculto');
   estado.fase = 'juego';
   estado.pausado = false;
+  actualizarCursor();
   controlesMovil.classList.remove('oculto');
   elHudJuego.classList.remove('oculto');
   mostrarMarcadores();
@@ -2264,6 +2285,7 @@ function cargarPartida() {
     minijuego: false,
     pctMostrado: -1,
   });
+  actualizarCursor();
   restaurarProgresoLogros(datos.progresoLogros);
   Object.assign(jugador, datos.jugador);
   viaje.destino = null;
