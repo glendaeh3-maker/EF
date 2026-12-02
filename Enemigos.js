@@ -1,5 +1,5 @@
 // La IA de los hermanos: aquí solo está su INTELIGENCIA (dónde están, qué deciden, cuándo te atrapan).
-import { sonidos } from './sonido.js';
+import { sonidos } from './Sonido.js';
 import { abrirMinijuegoReloj } from './minijuegoReloj.js';
 
 // Dónde duerme cada hermano (son puntos de NODOS en main.js). Cambia aquí si mueves a alguien.
