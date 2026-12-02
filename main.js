@@ -258,9 +258,9 @@ function mueble(w, h, d, x, z, piso, mat = matMueble) {
 }
 
 // Armario = escondite (pegado a la pared norte del cuarto, con la puerta mirando al sur)
-function armario(x, piso) {
+function armario(x, piso, mat = matArmario) {
   const zc = -7 + 0.45;
-  const m = mueble(1.4, 2.2, 0.7, x, zc, piso, matArmario);
+  const m = mueble(1.4, 2.2, 0.7, x, zc, piso, mat);
     m.userData = {
     tipo: 'escondite',
     nombre: 'en el armario',
@@ -313,9 +313,9 @@ function sofa(x, z, largo, dir = -1, piso = 0) {
 }
 
 // Silla de comedor: dir = hacia dónde mira
-function silla(x, z, dir) {
-  mueble(0.45, 0.45, 0.45, x, z, 0, matMadera);
-  caja(0.45, 0.5, 0.06, x, 0.7, z - dir * 0.2, matMadera);
+function silla(x, z, dir, piso = 0) {
+  mueble(0.45, 0.45, 0.45, x, z, piso, matMadera);
+  caja(0.45, 0.5, 0.06, x, piso * ALTO_PISO + 0.7, z - dir * 0.2, matMadera);
 }
 
 function planta(x, z, piso = 0) {
@@ -346,6 +346,9 @@ function cuadro(x, y, z, ancho, alto, enPared) {
   caja(...lienzo, x, y, z, matCuadroInt);
 }
 
+function pintarX(x0, x1, z, y0, y1, mat) { caja(x1 - x0, y1 - y0, 0.03, (x0 + x1) / 2, (y0 + y1) / 2, z, mat); }   // pared norte/sur
+function pintarZ(z0, z1, x, y0, y1, mat) { caja(0.03, y1 - y0, z1 - z0, x, (y0 + y1) / 2, (z0 + z1) / 2, mat); }   // pared este/oeste
+
 // Libros en la estantería: cada fila (y) lleva una tabla y libros de tamaños y colores al azar
 function libros(cx, zFrente, ancho, filas) {
   filas.forEach(y => {
@@ -374,7 +377,7 @@ for (let i = 0; i < N_ESC; i++) {
 
 // Muros exteriores (ambos pisos)
 [0, 1].forEach(p => {
-  muro(-9, -7, 9, -7, p);
+  muro(-9, -7, 9, -7, p, [], p === 1 ? [-0.95] : []);   // ventana del cuarto 4 (solo arriba)
   muro(-9, 7, 9, 7, p, [], p === 0 ? [-6.5, 3.2, 6.5] : [-6.5, -3.2, 0, 3.2, 6.5]);   // fachada: mismas ventanas que se ven desde afuera
   muro(-9, -7, -9, 7, p);
   muro(9, -7, 9, 7, p);
@@ -388,7 +391,8 @@ muro(4, -7, 4, 0, 0);                         // cuarto 1 | cuarto 2
 muro(7, 0, 7, 5, 0);                          // pared de la escalera (deja libre el pie de la escalera)
 
 // Planta alta 
-muro(-9, -2, 4, -2, 1, [-6.75, -2.25, 2]);   // pasillo | cuartos (puertas: cuarto 3, cuarto 4, baño). Desde x = 4 queda abierto el descanso de la escaleramuro(-4.5, -7, -4.5, -2, 1);
+muro(-9, -2, 4, -2, 1, [-6.75, -2.25, 2]);   // pasillo | cuartos (puertas: cuarto 3, cuarto 4, baño). Desde x = 4 queda abierto el descanso de la escalera
+muro(-4.5, -7, -4.5, -2, 1);
 muro(0, -7, 0, -2, 1);
 muro(4, -7, 4, -2, 1);
 muro(7, 0, 7, 6, 1);                          // pared de la escalera
@@ -498,11 +502,56 @@ armario(3.1, 0);
 mueble(2.0, 0.5, 1.0, 7.5, -5.5, 0, matTela);          // cama
 armario(5.0, 0);
 
-// Cuarto 3 y cuarto 4 (arriba) 
-mueble(2.0, 0.5, 1.0, -7.5, -5.5, 1, matTela);
-armario(-5.4, 1);
-mueble(2.0, 0.5, 1.0, -3.0, -5.5, 1, matTela);
-armario(-1.2, 1);
+// ===== Cuarto 3 (JP) y cuarto 4 (Daniel y Blanca), arriba =====
+const p0 = ALTO_PISO, p1 = ALTO_PISO + ALTO_MURO;
+
+// Materiales (tienen que ir antes de usarse)
+const matArmarioBlanco = new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.8 });
+const matEscritorio = new THREE.MeshStandardMaterial({ color: 0xb89a74, roughness: 0.9 });
+const matSalvia = new THREE.MeshStandardMaterial({ color: 0x8fa58f, roughness: 1 });
+const matPisoClaro = new THREE.MeshStandardMaterial({ color: 0xa88458, roughness: 0.9 });
+const matCamaRosa = new THREE.MeshStandardMaterial({ color: 0xd9a79a, roughness: 1 });
+const matAlmohada = new THREE.MeshStandardMaterial({ color: 0xe8e2da, roughness: 1 });
+const matCamaAzul = new THREE.MeshStandardMaterial({ color: 0x2f4a7a, roughness: 1 });
+
+// --- Cuarto 3 (JP): simple, una cama, un escritorio y un armario ---
+mueble(1.2, 0.45, 2.0, -8.0, -5.2, 1, matCamaAzul);                  // cama
+caja(0.7, 0.1, 0.4, -8.0, p0 + 0.5, -5.9, matAlmohada);              // almohada
+armario(-5.4, 1);                                                     // armario (escondite)
+mueble(1.2, 0.75, 0.55, -6.7, -6.6, 1, matMadera);                   // escritorio sencillo
+silla(-6.7, -5.9, -1, 1);   // silla de JP, frente a su escritorio
+
+// --- Cuarto 4 (Daniel y Blanca): litera, closet blanco, escritorio y ventana ---
+// Litera pegada a la pared oeste
+mueble(1.0, 0.45, 2.0, -3.9, -5.0, 1, matCamaRosa);                  // cama de abajo
+caja(1.0, 0.15, 2.0, -3.9, p0 + 1.35, -5.0, matCamaRosa);            // cama de arriba, flotando
+[[-4.35, -6.0], [-3.45, -6.0], [-4.35, -4.0], [-3.45, -4.0]]
+  .forEach(([x, z]) => caja(0.06, 1.7, 0.06, x, p0 + 0.85, z, matMadera));   // postes
+caja(0.8, 0.1, 0.4, -3.9, p0 + 0.5, -5.7, matAlmohada);              // almohada de abajo
+caja(0.8, 0.1, 0.4, -3.9, p0 + 1.5, -5.7, matAlmohada);              // almohada de arriba
+[-5.3, -4.9].forEach(z => caja(0.04, 1.4, 0.04, -3.38, p0 + 0.75, z, matMadera));      // rieles de la escalerita
+[0.4, 0.8, 1.2].forEach(h => caja(0.04, 0.04, 0.4, -3.38, p0 + h, -5.1, matMadera));   // peldaños
+
+armario(-2.5, 1, matArmarioBlanco);                                   // closet blanco (escondite)
+
+// Escritorio bajo la ventana, con dos sillas
+caja(1.5, 0.05, 0.6, -0.95, p0 + 0.75, -6.6, matEscritorio);         // tablero
+[[-1.65, -6.85], [-0.25, -6.85], [-1.65, -6.35], [-0.25, -6.35]]
+  .forEach(([x, z]) => caja(0.05, 0.75, 0.05, x, p0 + 0.375, z, matEscritorio));     // patas
+bloqueaPiso(1, -1.7, -0.2, -6.9, -6.3);
+silla(-1.4, -5.8, -1, 1); silla(-0.5, -5.8, -1, 1);
+
+// Paredes verde salvia del cuarto 4 (dejando libres la ventana y la puerta)
+pintarZ(-6.9, -2.1, -4.385, p0, p1, matSalvia);              // oeste
+pintarZ(-6.9, -2.1, -0.115, p0, p1, matSalvia);              // este
+pintarX(-4.4, -1.55, -6.885, p0, p1, matSalvia);             // norte, izquierda de la ventana
+pintarX(-0.35, -0.1, -6.885, p0, p1, matSalvia);             // norte, derecha de la ventana
+pintarX(-1.55, -0.35, -6.885, p0, p0 + 1.1, matSalvia);      // norte, bajo la ventana
+pintarX(-1.55, -0.35, -6.885, p0 + 2.5, p1, matSalvia);      // norte, sobre la ventana
+pintarX(-4.4, -2.85, -2.115, p0, p1, matSalvia);             // sur, izquierda de la puerta
+pintarX(-1.65, -0.1, -2.115, p0, p1, matSalvia);             // sur, derecha de la puerta
+pintarX(-2.85, -1.65, -2.115, p0 + 2.4, p1, matSalvia);      // sur, sobre la puerta
+caja(4.3, 0.02, 4.8, -2.25, p0 + 0.01, -4.5, matPisoClaro);  // piso
 
 // Baño 2 y trastero (arriba)
 const yb = ALTO_PISO;
