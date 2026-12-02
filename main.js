@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { crearEnemigos } from './enemigos.js';
+import { desbloquearLogro, obtenerLogros } from './achievements.js';
 
 // Aqui lo que hace es definir constantes, como la casa en nuestro menu (que se vea lejos) y que se vea pixeleado
 const OX = 100;    // la casa exterior (menú e introducción) queda lejos de la casa interior (juego)
@@ -299,7 +300,7 @@ function escondite(piso, w, h, d, x, z, datos) {
 }
 
 // Mesa con mantel que cuelga: te metes debajo (sin colisión adentro, porque el jugador se teletransporta)
-function mesaConMantel(x, z, w, d, piso = 0) {
+function mesaConMantel(x, z, w, d, piso = 0, identificador = 'mesa') {
   const y0 = piso * ALTO_PISO;
   caja(w, 0.08, d, x, y0 + 0.84, z, matMadera);                          // tablero
   caja(w + 0.04, 0.5, 0.03, x, y0 + 0.58, z - d / 2, matTela);           // mantel norte
@@ -309,6 +310,7 @@ function mesaConMantel(x, z, w, d, piso = 0) {
   bloqueaPiso(piso, x - w / 2, x + w / 2, z - d / 2, z + d / 2);
   escondite(piso, w + 0.1, 0.95, d + 0.1, x, z, {
     nombre: 'debajo de la mesa',
+    identificador,
     interior: { x, z },
     salida: { x, z: z + d / 2 + 0.8 },
     altura: 0.55,
@@ -456,7 +458,7 @@ caja(0.2, 0.35, 0.2, 4.5, 1.075, 6.6, matCeramica);             // jarrón
 caja(3.6, 0.02, 2.4, 2.5, 0.01, 3.5, matAlfombra);              // alfombra
 silla(1.9, 2.55, 1); silla(3.1, 2.55, 1);                       // sillas del lado norte (miran al sur)
 silla(1.9, 4.45, -1); silla(3.1, 4.45, -1);                     // sillas del lado sur (miran al norte)
-mesaConMantel(2.5, 3.5, 2.2, 1.2, 0);                           // mesa de comedor (escondite)
+mesaConMantel(2.5, 3.5, 2.2, 1.2, 0, 'mesaComedor');            // mesa de comedor (escondite)
 caja(0.2, 0.3, 0.2, 2.5, 1.03, 3.5, matCeramica);               // florero sobre la mesa
 
 // Ropero junto a la puerta (escondite, se sale hacia la sala)
@@ -482,7 +484,11 @@ cuadro(-8.87, 1.9, 5.5, 1.2, 0.8, 'z');
 
 // Puerta principal
 const puertaPrincipal = caja(1.4, 2.4, 0.12, 0, 1.2, 6.84, new THREE.MeshStandardMaterial({ color: 0x2b1a10 }));
-puertaPrincipal.userData = { tipo: 'info', texto: 'La puerta principal está cerrada con llave. Solo queda aguantar hasta las 8:00 AM.' };
+puertaPrincipal.userData = {
+  tipo: 'info',
+  nombre: 'puertaPrincipal',
+  texto: 'La puerta principal está cerrada con llave. Solo queda aguantar hasta las 8:00 AM.',
+};
 
 // Piso y azulejos de pared (hasta 1.4 m)
 caja(3.8, 0.02, 6.8, -7, 0.01, -3.5, matAzulejoSuelo);          // piso
@@ -1273,6 +1279,27 @@ const estado = {
   linterna: false, escondido: null, apagon: false, nodo: 'sala',
   apagonJP: false, minijuego: false, movimientos: 0,   // luces apagadas por J.P., minijuego del reloj abierto, y cuántas acciones hiciste (Jade lo vigila)
 };
+function crearProgresoLogros() {
+  return {
+    recargas: 0,
+    generadorAgotado: false,
+    recargadoTrasApagon: false,
+    linternaEnApagon: 0,
+    habitacionesVisitadas: [],
+    relojesApagados: [],
+    jpActivo: false,
+    jpEscondido: false,
+    jpDebajoMesa: false,
+    danielleActiva: false,
+    danielleFueraSala: false,
+    jadeDespiertaEnCuarto: false,
+    jadeDurmioEnCuarto: false,
+    jadeSeMovio: false,
+    jadeMovimientos: 0,
+    ultimoNodo: estado.nodo,
+  };
+}
+let progresoLogros = crearProgresoLogros();
 const jugador = { x: -2, z: 4.5, y: 0, piso: 0, yaw: 0, pitch: 0, bob: 0, moviendo: false, ojos: 1.6 };
 ajustarVista();
 
@@ -1495,6 +1522,7 @@ function moverJugador(dt) {
     const n = NODOS[viaje.destino];
     estado.nodo = viaje.destino;
     Object.assign(jugador, { x: n.x, z: n.z, piso: n.piso, y: n.piso * ALTO_PISO });
+    registrarHabitacionVisitada(estado.nodo);
     viaje.destino = null;
     viaje.alinear = 0.35;
     mostrarMarcadores();
@@ -1547,7 +1575,15 @@ function interactuar() {
     iniciarViaje(u.con);
   } else if (u.tipo === 'generador') {
     if (estado.combustible > 98) aviso('El generador ya está lleno.');
-    else { estado.combustible = 100; estado.apagon = false; aviso('Recargaste el generador.'); }
+    else {
+      progresoLogros.recargas++;
+      if (progresoLogros.recargas >= 1) darLogro('primera-recarga');
+      if (progresoLogros.recargas >= 2) darLogro('tecnico-nocturno');
+      if (progresoLogros.generadorAgotado) progresoLogros.recargadoTrasApagon = true;
+      estado.combustible = 100;
+      estado.apagon = false;
+      aviso('Recargaste el generador.');
+    }
   } else if (u.tipo === 'puerta') {
     alternarPuerta(u.d);
   } else if (u.tipo === 'escondite') {
@@ -1555,6 +1591,7 @@ function interactuar() {
   } else if (u.tipo === 'reloj') {
     if (!enemigos.blanca.alClickReloj(u.id)) aviso('El reloj marca la hora.');
   } else if (u.tipo === 'info') {
+    if (u.nombre === 'puertaPrincipal') darLogro('curiosidad-peligrosa');
     aviso(u.texto);
   }
 }
@@ -1649,6 +1686,7 @@ function actualizarJuego(dt) {
   estado.tiempoNoche += dt;
   const minutos = Math.floor(estado.tiempoNoche / CONFIG.segundosPorHora * 60);
   if (minutos !== estado.minutos) { estado.minutos = minutos; dibujarReloj(minutos); }
+  if (minutos >= 60) darLogro('primera-hora');
   if (minutos >= CONFIG.horaFinal * 60) { terminar(true); return; }
 
   // Generador
@@ -1669,6 +1707,7 @@ function actualizarJuego(dt) {
   director.actualizar(dt, enemigos.lista);
   actualizarCuerpos(dt);
   moverJugador(dt);
+  actualizarProgresoLogros(dt);
   actualizarPrompt();
 
   temporizadorGuardado += dt;
@@ -1680,6 +1719,13 @@ function actualizarJuego(dt) {
 
 function terminar(gano, causa = '', quien = null) {
   localStorage.removeItem(CLAVE_GUARDADO);
+  if (gano) {
+    darLogro('amanecio');
+    if (!progresoLogros.generadorAgotado && estado.combustible > 0) darLogro('sin-apagones');
+    if (progresoLogros.generadorAgotado && progresoLogros.recargadoTrasApagon) {
+      darLogro('apagón-controlado');
+    }
+  }
   controlesMovil.classList.add('oculto');
   estado.fase = 'fin';
   enemigos.blanca.cerrarMinijuego();
@@ -1917,6 +1963,7 @@ function entrarASala() {
 document.getElementById('btnJugar').addEventListener('click', iniciarIntro);
 btnSaltar.addEventListener('click', entrarASala);
 document.getElementById('btnEntendido').addEventListener('click', () => {
+  progresoLogros = crearProgresoLogros();
   panelNota.classList.add('oculto');
   estado.fase = 'juego';
   estado.pausado = false;
@@ -1926,10 +1973,20 @@ document.getElementById('btnEntendido').addEventListener('click', () => {
   guardarPartida();
 });
 
+const panelLogros = document.getElementById('panelLogros');
+document.getElementById('btnLogros').addEventListener('click', () => {
+  actualizarInterfazLogros();
+  panelLogros.classList.remove('oculto');
+});
+document.getElementById('btnCerrarLogros').addEventListener('click', () => {
+  panelLogros.classList.add('oculto');
+});
+actualizarInterfazLogros();
+
 // Aqui se muestra la animación principal del juego, que se llama en cada frame y actualiza la posición de la cámara, la luz y los objetos
 // Los hermanos (la IA está en enemigos.js); este objeto es lo único que ven de main.js
 const juego = {
-  estado, jugador, relojes, conexiones, terminar, aviso,
+  estado, jugador, relojes, conexiones, terminar, aviso, registrarLogro: registrarEventoLogro,
   nodoJugador: () => (viaje.destino === null ? estado.nodo : null),          // null mientras caminas: nadie te atrapa a medio camino
   nodoObjetivoJugador: () => (viaje.destino !== null ? viaje.destino : estado.nodo),
   puertaDe: (a, b) => {
@@ -1971,6 +2028,136 @@ const enemigos = crearEnemigos(juego);
 
 const CLAVE_GUARDADO = 'before-daylight-partida';
 let temporizadorGuardado = 0;
+let temporizadorNotificacionLogro;
+
+function actualizarInterfazLogros() {
+  const logros = obtenerLogros();
+  const total = logros.filter(logro => logro.desbloqueado).length;
+  document.getElementById('btnLogros').textContent = `LOGROS ${total}/${logros.length}`;
+  document.getElementById('contadorLogros').textContent = `${total}/${logros.length}`;
+
+  const lista = document.getElementById('listaLogros');
+  lista.replaceChildren();
+  logros.forEach(logro => {
+    const tarjeta = document.createElement('article');
+    tarjeta.className = `logro${logro.desbloqueado ? '' : ' bloqueado'}`;
+    const nombre = document.createElement('strong');
+    const descripcion = document.createElement('p');
+    if (logro.secreto && !logro.desbloqueado) {
+      nombre.textContent = '???';
+      descripcion.textContent = 'Logro secreto';
+    } else {
+      nombre.textContent = `${logro.desbloqueado ? '✓ ' : '🔒 '}${logro.nombre}`;
+      descripcion.textContent = logro.descripcion;
+    }
+    tarjeta.append(nombre, descripcion);
+    lista.append(tarjeta);
+  });
+}
+
+function darLogro(id) {
+  const logro = desbloquearLogro(id);
+  if (!logro) return;
+  actualizarInterfazLogros();
+  const notificacion = document.getElementById('notificacionLogro');
+  notificacion.textContent = `LOGRO DESBLOQUEADO: ${logro.nombre}`;
+  notificacion.classList.add('visible');
+  clearTimeout(temporizadorNotificacionLogro);
+  temporizadorNotificacionLogro = setTimeout(() => notificacion.classList.remove('visible'), 3500);
+}
+
+function registrarEventoLogro(evento, datos = {}) {
+  if (evento !== 'reloj-apagado' || estado.fase !== 'juego') return;
+
+  darLogro('a-tiempo-blanca');
+  if (datos.fallos === 0) darLogro('pulso-firme');
+  if (datos.paciencia >= 30) darLogro('no-la-hagas-esperar');
+  if (datos.paciencia > 0 && datos.paciencia <= 5) darLogro('al-borde-del-desastre');
+  if (!progresoLogros.relojesApagados.includes(datos.reloj)) {
+    progresoLogros.relojesApagados.push(datos.reloj);
+  }
+  if (progresoLogros.relojesApagados.includes('sala') &&
+      progresoLogros.relojesApagados.includes('arriba')) darLogro('dos-campanadas');
+}
+
+function registrarHabitacionVisitada(nodo) {
+  const habitaciones = ['cuarto1', 'cuarto2', 'cuarto3', 'cuarto4', 'bano2'];
+  if (!habitaciones.includes(nodo) || progresoLogros.habitacionesVisitadas.includes(nodo)) return;
+  progresoLogros.habitacionesVisitadas.push(nodo);
+  if (habitaciones.every(habitacion => progresoLogros.habitacionesVisitadas.includes(habitacion))) {
+    darLogro('inspector-nocturno');
+  }
+}
+
+function actualizarProgresoLogros(dt) {
+  if (estado.fase !== 'juego') return;
+
+  if (estado.combustible <= 0) progresoLogros.generadorAgotado = true;
+  if (estado.combustible <= 0 && estado.linterna) {
+    progresoLogros.linternaEnApagon += dt;
+    if (progresoLogros.linternaEnApagon >= 15) darLogro('linterna-emergencia');
+  }
+
+  const jp = enemigos.lista.find(enemigo => enemigo.id === 'jp');
+  if (!progresoLogros.jpActivo && jp.fase !== 'dormido') {
+    progresoLogros.jpActivo = true;
+    progresoLogros.jpEscondido = false;
+    progresoLogros.jpDebajoMesa = false;
+  }
+  if (progresoLogros.jpActivo && jp.fase === 'busca' && estado.escondido) {
+    progresoLogros.jpEscondido = true;
+    if (estado.escondido.userData.identificador === 'mesaComedor') progresoLogros.jpDebajoMesa = true;
+  }
+  if (progresoLogros.jpActivo && jp.fase === 'dormido') {
+    if (progresoLogros.jpEscondido) darLogro('escondite-perfecto');
+    if (progresoLogros.jpDebajoMesa) darLogro('debajo-de-la-mesa');
+    progresoLogros.jpActivo = false;
+  }
+
+  const danielle = enemigos.lista.find(enemigo => enemigo.id === 'danielle');
+  if (!progresoLogros.danielleActiva && danielle.fase !== 'dormida') {
+    progresoLogros.danielleActiva = true;
+    progresoLogros.danielleFueraSala = false;
+  }
+  if (progresoLogros.danielleActiva && danielle.fase === 'mira') {
+    const jugadorEnSala = viaje.destino === 'sala' ||
+      (viaje.destino === null && estado.nodo === 'sala');
+    if (!jugadorEnSala) progresoLogros.danielleFueraSala = true;
+  }
+  if (progresoLogros.danielleActiva && danielle.fase === 'dormida') {
+    if (progresoLogros.danielleFueraSala) darLogro('fuera-de-la-sala');
+    progresoLogros.danielleActiva = false;
+  }
+
+  const jade = enemigos.lista.find(enemigo => enemigo.id === 'jade');
+  if (estado.nodo === 'cuarto1' && jade.despierta) {
+    if (!progresoLogros.jadeDespiertaEnCuarto) {
+      progresoLogros.jadeDespiertaEnCuarto = true;
+      progresoLogros.jadeMovimientos = estado.movimientos;
+      progresoLogros.jadeSeMovio = false;
+    } else if (estado.movimientos !== progresoLogros.jadeMovimientos) {
+      progresoLogros.jadeSeMovio = true;
+    }
+  } else if (estado.nodo === 'cuarto1' && progresoLogros.jadeDespiertaEnCuarto &&
+      !jade.despierta && !progresoLogros.jadeSeMovio) {
+    progresoLogros.jadeDurmioEnCuarto = true;
+  }
+
+  if (progresoLogros.ultimoNodo === 'cuarto1' && estado.nodo !== 'cuarto1') {
+    if (progresoLogros.jadeDurmioEnCuarto) darLogro('ni-un-movimiento');
+    progresoLogros.jadeDespiertaEnCuarto = false;
+    progresoLogros.jadeDurmioEnCuarto = false;
+    progresoLogros.jadeSeMovio = false;
+  }
+  progresoLogros.ultimoNodo = estado.nodo;
+}
+
+function restaurarProgresoLogros(guardado) {
+  progresoLogros = Object.assign(crearProgresoLogros(), guardado || {});
+  ['habitacionesVisitadas', 'relojesApagados'].forEach(campo => {
+    if (!Array.isArray(progresoLogros[campo])) progresoLogros[campo] = [];
+  });
+}
 
 function guardarPartida() {
   if (!enemigos || estado.fase !== 'juego') return;
@@ -1994,6 +2181,7 @@ function guardarPartida() {
     },
     puertas: listaPuertas.map(d => d.abierta),
     director: { activo: director.activo, pausa: director.pausa },
+    progresoLogros,
     enemigos: enemigos.lista.map(e => ({
       id: e.id,
       fase: e.fase,
@@ -2012,6 +2200,7 @@ function guardarPartida() {
       reloj: e.reloj,
       paciencia: e.paciencia,
       timbre: e.timbre,
+      fallos: e.fallos,
     })),
   };
 
@@ -2036,6 +2225,7 @@ function cargarPartida() {
     minijuego: false,
     pctMostrado: -1,
   });
+  restaurarProgresoLogros(datos.progresoLogros);
   Object.assign(jugador, datos.jugador);
   viaje.destino = null;
   viaje.puntos = [];
