@@ -13,8 +13,9 @@ const CONFIG = {
     puertasAbiertas: false,   // true = todas las puertas empiezan abiertas
     velocidadViaje: 3.6,      // metros por segundo al caminar entre puntos (más bajo = noche más difícil)
     multiCorrer: 1.5,         // al mantener Shift caminas esta cantidad de veces más rápido
-    velocidadGiro: 3.2,       // radianes por segundo al girar con el mouse en el borde de la pantalla (más alto = gira más rápido)
-};
+    velocidadGiro: 2.2,       // radianes por segundo al girar con el mouse en el borde de la pantalla (más alto = gira más rápido)
+    zonaMuertaGiro: 0.6,      // 0.6 = el mouse solo gira en el 20% de cada lado de la pantalla
+  };
 
 // Medidas de la casa
 const ALTO_PISO = 3.2, ALTO_MURO = 3.0, GROSOR = 0.2, ANCHO_PUERTA = 1.2, ALTO_PUERTA = 2.4;
@@ -1436,11 +1437,10 @@ function moverJugador(dt) {
       if (Math.abs(dif) < 0.02) viaje.yawMeta = null;
     } else if (!estado.minijuego) {
       // Giro: mouse cerca de los bordes (desde el 30% hacia afuera) o teclas A / D / flechas
-      const borde = Math.max(0, Math.abs(raton.x) - 0.3) / 0.7;
+      const borde = Math.max(0, Math.abs(raton.x) - CONFIG.zonaMuertaGiro) / (1 - CONFIG.zonaMuertaGiro);
       const teclado = (teclas.KeyA || teclas.ArrowLeft ? 1 : 0) - (teclas.KeyD || teclas.ArrowRight ? 1 : 0);
-      jugador.yaw += (teclado * 2.6 - Math.sign(raton.x) * borde * CONFIG.velocidadGiro) * dt;
-    }
-    jugador.pitch += (raton.y * 0.4 - jugador.pitch) * Math.min(1, dt * 10);
+      jugador.yaw += (teclado * 2.6 - Math.sign(raton.x) * borde * borde * CONFIG.velocidadGiro) * dt;    }
+      jugador.pitch += (raton.y * 0.4 - jugador.pitch) * Math.min(1, dt * 10);
     return;
   }
 

@@ -1,4 +1,7 @@
 export function abrirMinijuegoReloj({ texto, alGanar, alFallar, alCancelar }) {
+  const ZONA_INICIO = 36;       // dónde empieza la zona roja (en %)
+  const ZONA_ANCHO = 28;        // qué tan ancha es (más ancha = más fácil)
+  const MS_POR_PASADA = 1800;   // cuánto tarda en cruzar la barra (más alto = más lento)
   const overlay = document.createElement('div');
   Object.assign(overlay.style, {
     position: 'fixed',
@@ -37,8 +40,8 @@ export function abrirMinijuegoReloj({ texto, alGanar, alFallar, alCancelar }) {
   const target = document.createElement('div');
   Object.assign(target.style, {
     position: 'absolute',
-    left: '42%',
-    width: '16%',
+    left: `${ZONA_INICIO}%`,
+    width: `${ZONA_ANCHO}%`,
     height: '100%',
     background: '#a22',
   });
@@ -80,25 +83,19 @@ export function abrirMinijuegoReloj({ texto, alGanar, alFallar, alCancelar }) {
   }
 
   function onKeyDown(event) {
-    if (event.code === 'Escape') {
-      event.preventDefault();
-      onCancel();
-      return;
-    }
-    if (event.code !== 'Space' || event.repeat) return;
-    event.preventDefault();
-    const position = parseFloat(marker.style.left);
-    if (position >= 42 && position <= 58) {
+    if (position >= ZONA_INICIO && position <= ZONA_INICIO + ZONA_ANCHO) {
       close();
       alGanar();
     } else {
+      track.style.borderColor = '#e33';                                      // destello rojo al fallar
+      setTimeout(() => { track.style.borderColor = '#d8d2c4'; }, 200);
       alFallar();
     }
   }
 
   function animate(now) {
     if (closed) return;
-    const progress = ((now - startTime) / 1400) % 2;
+    const progress = ((now - startTime) / MS_POR_PASADA) % 2;
     const position = progress <= 1 ? progress * 100 : (2 - progress) * 100;
     marker.style.left = `${position}%`;
     status.textContent = texto();
@@ -106,6 +103,7 @@ export function abrirMinijuegoReloj({ texto, alGanar, alFallar, alCancelar }) {
   }
 
   closeButton.addEventListener('click', onCancel);
+  closeButton.tabIndex = -1;
   window.addEventListener('keydown', onKeyDown);
   animationFrame = requestAnimationFrame(animate);
   return close;
